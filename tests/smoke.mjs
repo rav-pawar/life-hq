@@ -150,6 +150,14 @@ for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEv
   }
   const css = read('styles.css');
   if (!/\.icon-btn\[aria-pressed="true"\]\s*\{[^}]*background:\s*var\(--blue\)/.test(css)) problems.push('styles.css: active header button style missing');
+  // v30: 🩺 button chip on the dark header; the pressed (open) state stays blue.
+  const chip = /\n#healthBtn\s*\{([^}]*)\}/.exec(css);
+  if (!chip || !/background:\s*rgba\(/.test(chip[1]) || !/border:\s*1px solid/.test(chip[1])) {
+    problems.push('styles.css: #healthBtn should have a tinted background and a thin border (v30)');
+  }
+  if (!/#healthBtn\[aria-pressed="true"\]\s*\{[^}]*background:\s*var\(--blue\)/.test(css)) {
+    problems.push('styles.css: pressed #healthBtn should stay blue (v30)');
+  }
   const sw = read('sw.js');
   const v = /APP_VERSION = '([^']+)'/.exec(app), c = /const CACHE = '([^']+)'/.exec(sw);
   if (!v || !c || v[1] !== c[1]) problems.push(`APP_VERSION (${v && v[1]}) and sw.js CACHE (${c && c[1]}) must match`);

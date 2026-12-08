@@ -97,6 +97,11 @@ html { -webkit-text-size-adjust: 100%; }
 .icon-btn:hover { background: var(--card2); }
 /* v29: header buttons that open a page (🩺) use the active-pill colours while that page is open. */
 .icon-btn[aria-pressed="true"] { background: var(--blue); color: #fff; }
+/* v30: the 🩺 glyph is dark, so #healthBtn gets a soft tinted chip and a thin light border to stand out on the dark header.
+   The id selector outranks .icon-btn:hover; the pressed rule below outranks it again so the open state stays blue. */
+#healthBtn { background: rgba(47, 191, 113, .22); border: 1px solid rgba(47, 191, 113, .65); }
+#healthBtn:hover { background: rgba(47, 191, 113, .34); }
+#healthBtn[aria-pressed="true"] { background: var(--blue); border-color: #8fb6ff; }
 .tabs { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; height: 100%;
   overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; -ms-overflow-style: none;
   padding: 0 8px; scroll-padding-inline: 24px;

@@ -104,6 +104,21 @@ for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEv
   if (dashOpen < 0 || html.indexOf('id="s-health"') < dashOpen) problems.push('index.html: #s-health is outside #dash');
 }
 
+// v29 layout: Alerts right after Today (section + pill).
+{
+  const ids = re => [...re].map(m => m[1]);
+  const dash = html.slice(html.indexOf('id="dash"'));
+  const secs = ids(dash.matchAll(/<section id="(s-[a-z]+)"/g));
+  if (secs[0] !== 's-today' || secs[1] !== 's-alerts' || secs[2] !== 's-todos') {
+    problems.push(`index.html: sections should start Today, Alerts, To-do (got ${secs.slice(0, 3).join(', ')})`);
+  }
+  const navM = /<nav id="tabs"[\s\S]*?<\/nav>/.exec(html);
+  const pills = ids((navM ? navM[0] : '').matchAll(/<a href="#(s-[a-z]+)">/g));
+  if (pills[0] !== 's-today' || pills[1] !== 's-alerts') {
+    problems.push(`index.html: pills should start Today, Alerts (got ${pills.slice(0, 2).join(', ')})`);
+  }
+}
+
 const badName = /^(data\.json|box-key.*|inbox-token.*|devices.*\.json|kdf\.json|notify-state\.json|vapid.*|subscriptions.*|.*\.pem|\.env(\..*)?)$/i;
 (function walk(dir, rel) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

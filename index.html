@@ -20,7 +20,7 @@
       <h1>Life HQ</h1>
     </a>
     <nav id="tabs" class="tabs hidden" aria-label="Sections">
-      <a href="#s-today">Today</a><a href="#s-health">Health</a><a href="#s-todos">To-do</a><a href="#s-notes">Notes</a><a href="#s-ideas">Ideas</a><a href="#s-money">Money</a><a href="#s-family">Family</a><a href="#s-festivals">Festivals</a><a href="#s-charging">Charging</a><a href="#s-home">Home</a><a href="#s-supplies">Supplies</a><a href="#s-alerts">Alerts</a><a href="#s-wiki">Wiki</a>
+      <a href="#s-today">Today</a><a href="#s-alerts">Alerts</a><a href="#s-health">Health</a><a href="#s-todos">To-do</a><a href="#s-notes">Notes</a><a href="#s-ideas">Ideas</a><a href="#s-money">Money</a><a href="#s-family">Family</a><a href="#s-festivals">Festivals</a><a href="#s-charging">Charging</a><a href="#s-home">Home</a><a href="#s-supplies">Supplies</a><a href="#s-wiki">Wiki</a>
     </nav>
     <!-- Shown when new data or a new app version is ready; applied by itself after 10 s without interaction. -->
     <button id="updPill" class="upd-pill hidden" type="button" aria-live="polite">🔄 Update available · tap to refresh</button>
@@ -132,6 +132,26 @@
         <div id="healthBox" class="today-block hidden"></div>
       </section>
 
+      <section id="s-alerts" class="sec">
+        <div class="section-head"><h2>🚨 Alerts: urgent / pending</h2><span id="urgentCount" class="pill red">0</span></div>
+        <div id="urgentList" class="list"></div>
+        <p id="urgentEmpty" class="empty">Nothing urgent. 🎉</p>
+        <div class="section-head"><h2>📋 Summaries</h2><button id="clearBtn2" class="btn ghost small">Clear old</button></div>
+        <div id="summaryList" class="list"></div>
+        <p id="summaryEmpty" class="empty">No summaries yet.</p>
+        <div id="infoSection" class="hidden">
+          <div class="section-head"><h2>ℹ️ Other</h2></div>
+          <div id="infoList" class="list"></div>
+        </div>
+        <div id="oldSection" class="hidden">
+          <div class="section-head"><h2>🕰️ Older</h2><div class="head-right"><span id="oldCount" class="pill">0</span><button id="dismissOldBtn" class="btn ghost small">Dismiss all old</button></div></div>
+          <details id="oldDetails" class="old-group">
+            <summary><span id="oldSummary" class="muted small">Show older alerts (before today)</span> <span class="chev">›</span></summary>
+            <div id="oldList" class="list"></div>
+          </details>
+        </div>
+      </section>
+
       <section id="s-todos" class="sec">
         <div class="section-head"><h2>✅ To-do</h2><span id="todoCount" class="pill">0</span></div>
         <div id="todoSection" class="list"></div>
@@ -194,26 +214,6 @@
         <div class="section-head"><h2>🛒 Supplies / pantry</h2></div>
         <p class="note">🛍️ Nothing is ordered automatically: your assistant always asks Ravindra first. Intervals marked “est.” are estimates.</p>
         <div id="suppliesList" class="list"></div>
-      </section>
-
-      <section id="s-alerts" class="sec">
-        <div class="section-head"><h2>🚨 Alerts: urgent / pending</h2><span id="urgentCount" class="pill red">0</span></div>
-        <div id="urgentList" class="list"></div>
-        <p id="urgentEmpty" class="empty">Nothing urgent. 🎉</p>
-        <div class="section-head"><h2>📋 Summaries</h2><button id="clearBtn2" class="btn ghost small">Clear old</button></div>
-        <div id="summaryList" class="list"></div>
-        <p id="summaryEmpty" class="empty">No summaries yet.</p>
-        <div id="infoSection" class="hidden">
-          <div class="section-head"><h2>ℹ️ Other</h2></div>
-          <div id="infoList" class="list"></div>
-        </div>
-        <div id="oldSection" class="hidden">
-          <div class="section-head"><h2>🕰️ Older</h2><div class="head-right"><span id="oldCount" class="pill">0</span><button id="dismissOldBtn" class="btn ghost small">Dismiss all old</button></div></div>
-          <details id="oldDetails" class="old-group">
-            <summary><span id="oldSummary" class="muted small">Show older alerts (before today)</span> <span class="chev">›</span></summary>
-            <div id="oldList" class="list"></div>
-          </details>
-        </div>
       </section>
 
       <section id="s-wiki" class="sec">

@@ -62,7 +62,7 @@
         const key = NOTIF_PREFIX + n.id;
         const existing = await reqP(s.get(key));
         const rec = { id: String(n.id), type: n.type, title: n.title, body: n.body || '', ts: n.ts || Date.now(),
-          receivedAt: existing ? existing.receivedAt : Date.now(), read: existing ? !!existing.read : false };
+          receivedAt: existing ? existing.receivedAt : Date.now(), read: existing ? !!existing.read : !!n.read };
         if (n.items && n.items.length) rec.items = n.items.slice(0, 20);
         if (n.url) rec.url = n.url;
         s.put(rec, key);
@@ -72,6 +72,15 @@
         all.forEach((x, i) => { if (i >= NOTIF_MAX || (x.ts || x.receivedAt || 0) < cutoff) s.delete(NOTIF_PREFIX + x.id); });
         return rec;
       });
+    },
+    // Once per device: pushes the older worker already stored in the alerts store become history entries (read).
+    async backfillNotifs() {
+      if (await this.getMeta('notifBackfilled').catch(() => null)) return 0;
+      const old = await this.getAll().catch(() => []);
+      let n = 0;
+      for (const a of old) { if (a && a.id && a.title) { await this.addNotif(Object.assign({}, a, { read: true })); n++; } }
+      await this.setMeta('notifBackfilled', Date.now());
+      return n;
     },
     listNotifs() {
       return tx('meta', 'readonly', s => reqP(s.getAll(notifRange()))).then(a => (a || []).sort((x, y) => (y.ts || 0) - (x.ts || 0)));

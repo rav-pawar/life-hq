@@ -437,6 +437,8 @@ details.wiki-sec > summary:focus-visible, .wiki-toc > summary:focus-visible { ou
 
 /* ================= Health page (v21) ================= */
 /* Full-page view inside the container: when active, the other sections are hidden. */
+/* Hidden on the normal dashboard (it used to show below the wiki at the bottom); shown only as the full-page view. */
+body:not(.view-health) #s-health { display: none; }
 body.view-health #dash > .sec:not(#s-health) { display: none; }
 body.view-health #s-health { display: block; }
 body.view-health #s-health .section-head { display: none; }

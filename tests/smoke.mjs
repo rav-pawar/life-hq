@@ -88,6 +88,22 @@ for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEv
   if (!sw.includes(token)) problems.push(`sw.js missing ${token}`);
 }
 
+// Health page must be hidden on the normal dashboard and shown only in the full-page health view (v28 regression).
+{
+  const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].trim(), m[2]]);
+  const hide = rules.findIndex(([sel, body]) => sel === 'body:not(.view-health) #s-health' && /display:\s*none/.test(body));
+  const show = rules.findIndex(([sel, body]) => sel === 'body.view-health #s-health' && /display:\s*block/.test(body));
+  if (hide < 0) problems.push('styles.css: #s-health is not hidden on the normal dashboard (body:not(.view-health) #s-health { display: none })');
+  if (show < 0) problems.push('styles.css: the full-page health view rule is missing (body.view-health #s-health { display: block })');
+  if (hide >= 0 && show >= 0 && hide > show) problems.push('styles.css: the hide rule for #s-health comes after the show rule and wins');
+  // The health section must sit inside #dash, between the wiki and the sync section (no stray copy outside).
+  const dashOpen = html.indexOf('id="dash"');
+  const healths = [...html.matchAll(/id="s-health"/g)].length;
+  if (healths !== 1) problems.push(`index.html: expected exactly one #s-health, found ${healths}`);
+  if (dashOpen < 0 || html.indexOf('id="s-health"') < dashOpen) problems.push('index.html: #s-health is outside #dash');
+}
+
 const badName = /^(data\.json|box-key.*|inbox-token.*|devices.*\.json|kdf\.json|notify-state\.json|vapid.*|subscriptions.*|.*\.pem|\.env(\..*)?)$/i;
 (function walk(dir, rel) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -104,3 +120,4 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(`PUBLIC SMOKE OK: ${root} (v2 envelope, CSP, manifest, sections, SW, no private files)`);
+

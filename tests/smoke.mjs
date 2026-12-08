@@ -163,6 +163,22 @@ for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEv
   if (!v || !c || v[1] !== c[1]) problems.push(`APP_VERSION (${v && v[1]}) and sw.js CACHE (${c && c[1]}) must match`);
 }
 
+// v30: 🔔 from the 🩺 full-page view leaves that view first (hash #s-alerts, like the pills), then scrolls to Alerts and marks read as before.
+{
+  const app = read('app.js');
+  const fn = /async function goToAlerts\(\) \{([\s\S]*?)\n  \}/.exec(app);
+  if (!fn) problems.push('app.js: goToAlerts missing');
+  else {
+    const b = fn[1];
+    const leave = /if \(document\.body\.classList\.contains\('view-health'\)\) \{\s*setHealthView\(false\);\s*history\.replaceState\(null, '', location\.pathname \+ location\.search \+ '#s-alerts'\);\s*\}/.exec(b);
+    if (!leave) problems.push('app.js: goToAlerts should leave the 🩺 full-page view and set the hash to #s-alerts (v30)');
+    else if (b.indexOf('scrollIntoView') < leave.index || b.indexOf('markNotifsRead') < leave.index) {
+      problems.push('app.js: goToAlerts should leave the 🩺 full-page view before scrolling to Alerts / marking read (v30)');
+    }
+    if (!b.includes("$('s-alerts').scrollIntoView") || !b.includes('markNotifsRead')) problems.push('app.js: goToAlerts should still scroll to Alerts and mark read');
+  }
+}
+
 const badName = /^(data\.json|box-key.*|inbox-token.*|devices.*\.json|kdf\.json|notify-state\.json|vapid.*|subscriptions.*|.*\.pem|\.env(\..*)?)$/i;
 (function walk(dir, rel) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

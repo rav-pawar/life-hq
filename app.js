@@ -1819,6 +1819,11 @@
   function addNewTag(node, a) { if (newAlertIds.has(a.id)) node.querySelector('p.title').appendChild(el('span', 'new-tag', 'New')); }
   async function goToAlerts() {
     const unlocked = !!(st.data || st.noData);
+    // v30: the 🩺 full-page view hides every other section, so leave it first (hash like the pills) before jumping to Alerts.
+    if (document.body.classList.contains('view-health')) {
+      setHealthView(false);
+      history.replaceState(null, '', location.pathname + location.search + '#s-alerts');
+    }
     const unread = (await HQDB.listNotifs().catch(() => [])).filter(x => !x.read).map(x => x.id);
     if (unlocked && unread.length) {
       newAlertIds = new Set(unread);

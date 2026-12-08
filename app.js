@@ -7,7 +7,7 @@
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   let reg = null;
   // Version of this page's code; must equal CACHE in sw.js (bump both together). A different live sw.js = new code.
-  const APP_VERSION = 'life-hq-v28';
+  const APP_VERSION = 'life-hq-v29';
 
   // In-memory only. Plaintext data is never written to storage.
   const st = { env: null, device: null, data: null, overrides: {}, flashId: null, noData: false, lastSync: 0, offline: false, lastCheck: 0 };
@@ -887,6 +887,9 @@
   function hShift(iso, n) { return L.istDate(Date.parse(iso + 'T00:00:00Z') + n * 86400000); }
   function setHealthView(on) {
     document.body.classList.toggle('view-health', on);
+    // v29: the header 🩺 button shows whether the full-page view is open.
+    const hb = $('healthBtn');
+    if (hb) hb.setAttribute('aria-pressed', String(!!on));
     if (on) { try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { /* ignore */ } }
   }
   function renderHealthView() {
@@ -1944,7 +1947,8 @@
   function updateActivePill() {
     nav.raf = 0;
     if ($('dash').classList.contains('hidden') || !nav.links.length) return;
-    if (document.body.classList.contains('view-health')) { setActivePill('s-health'); return; }
+    // v29: no pill for the full-page view, so no pill is active while it is open.
+    if (document.body.classList.contains('view-health')) { setActivePill(null); return; }
     if (nav.lockId) { setActivePill(nav.lockId); return; }
     const off = headerOffset() + 8;
     let cur = null;
@@ -1959,7 +1963,7 @@
     if (!sec || $('dash').classList.contains('hidden')) return;
     const health = id === 's-health';
     setHealthView(health);
-    if (health) { setActivePill('s-health'); renderHealthView(); return; }
+    if (health) { setActivePill(null); renderHealthView(); return; }
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Hold the clicked pill active while the smooth scroll runs (a short last section may never reach the top).
     nav.lockId = id; clearTimeout(nav.lockTimer);
@@ -2029,6 +2033,13 @@
       if (!sub) { banner('No push subscription yet: the code has only the device key. Tap "Enable notifications" to add it.'); $('setup').classList.remove('hidden'); }
     });
     $('bellBtn').addEventListener('click', () => goToAlerts());
+    // v29: header 🩺 button. Opens the full-page view like the old pill; tapping it again goes back to Today.
+    $('healthBtn').addEventListener('click', () => {
+      if ($('dash').classList.contains('hidden')) return;
+      const id = document.body.classList.contains('view-health') ? 's-today' : 's-health';
+      history.replaceState(null, '', location.pathname + location.search + '#' + id);
+      scrollToSection(id, true);
+    });
     $('testBtn').addEventListener('click', testPush);
     $('clearBtn').addEventListener('click', clearOld);
     $('clearBtn2').addEventListener('click', clearOld);

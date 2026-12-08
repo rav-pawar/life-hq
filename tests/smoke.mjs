@@ -104,7 +104,7 @@ for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEv
   if (dashOpen < 0 || html.indexOf('id="s-health"') < dashOpen) problems.push('index.html: #s-health is outside #dash');
 }
 
-// v29 layout: Alerts right after Today (section + pill).
+// v29 layout: Alerts right after Today (section + pill); Health moved from the pill row to a header button next to the bell.
 {
   const ids = re => [...re].map(m => m[1]);
   const dash = html.slice(html.indexOf('id="dash"'));
@@ -113,10 +113,46 @@ for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEv
     problems.push(`index.html: sections should start Today, Alerts, To-do (got ${secs.slice(0, 3).join(', ')})`);
   }
   const navM = /<nav id="tabs"[\s\S]*?<\/nav>/.exec(html);
-  const pills = ids((navM ? navM[0] : '').matchAll(/<a href="#(s-[a-z]+)">/g));
-  if (pills[0] !== 's-today' || pills[1] !== 's-alerts') {
-    problems.push(`index.html: pills should start Today, Alerts (got ${pills.slice(0, 2).join(', ')})`);
+  const pills = navM ? ids(navM[0].matchAll(/<a href="#(s-[a-z]+)">/g)) : [];
+  if (pills[0] !== 's-today' || pills[1] !== 's-alerts' || pills[2] !== 's-todos') {
+    problems.push(`index.html: pills should start Today, Alerts, To-do (got ${pills.slice(0, 3).join(', ')})`);
   }
+  if (pills.includes('s-health')) problems.push('index.html: the Health pill should be gone from #tabs (v29 header button)');
+  for (const pill of pills) if (!secs.includes(pill)) problems.push(`index.html: pill #${pill} has no section`);
+  const actM = /<div class="actions">([\s\S]*?)<\/div>/.exec(html);
+  const actions = actM ? actM[1] : '';
+  const hb = /<button id="healthBtn"[^>]*>/.exec(actions);
+  if (!hb) problems.push('index.html: missing #healthBtn in .actions');
+  else {
+    for (const attr of ['class="icon-btn"', 'aria-label="Health"', 'title="Health"', 'aria-pressed="false"']) {
+      if (!hb[0].includes(attr)) problems.push(`index.html: #healthBtn missing ${attr}`);
+    }
+    if (!actions.includes('🩺</button>')) problems.push('index.html: #healthBtn should show 🩺');
+    const bell = actions.indexOf('id="bellBtn"');
+    const between = actions.slice(actions.indexOf('id="healthBtn"'), bell);
+    if (bell < 0 || actions.indexOf('id="healthBtn"') > bell || (between.match(/<button/g) || []).length !== 1) {
+      problems.push('index.html: #healthBtn should sit directly before #bellBtn');
+    }
+  }
+  const app = read('app.js');
+  const wire = /\$\('healthBtn'\)\.addEventListener\('click', \(\) => \{([\s\S]*?)\n    \}\);/.exec(app);
+  if (!wire) problems.push("app.js: #healthBtn is not wired");
+  else {
+    if (!/view-health'\) \? 's-today' : 's-health'/.test(wire[1])) problems.push('app.js: #healthBtn should toggle between the full-page view and Today');
+    if (!wire[1].includes('history.replaceState') || !wire[1].includes('scrollToSection(id, true)')) problems.push('app.js: #healthBtn should update the hash and use scrollToSection like the pills');
+  }
+  const shv = /function setHealthView\(on\) \{([\s\S]*?)\n  \}/.exec(app);
+  if (!shv || !/healthBtn'\)[\s\S]*aria-pressed/.test(shv[1])) problems.push('app.js: setHealthView should keep #healthBtn aria-pressed in sync');
+  const uap = /function updateActivePill\(\) \{([\s\S]*?)\n  \}/.exec(app);
+  if (!uap || !/view-health'\)\) \{ setActivePill\(null\); return; \}/.test(uap[1])) problems.push('app.js: updateActivePill should clear the pill highlights in the full-page view');
+  if (!/hashchange[\s\S]{0,120}scrollToSection\(location\.hash\.slice\(1\)/.test(app) || !/location\.hash\.startsWith\('#s-'\)\) scrollToSection/.test(app)) {
+    problems.push('app.js: hash deep links should still go through scrollToSection');
+  }
+  const css = read('styles.css');
+  if (!/\.icon-btn\[aria-pressed="true"\]\s*\{[^}]*background:\s*var\(--blue\)/.test(css)) problems.push('styles.css: active header button style missing');
+  const sw = read('sw.js');
+  const v = /APP_VERSION = '([^']+)'/.exec(app), c = /const CACHE = '([^']+)'/.exec(sw);
+  if (!v || !c || v[1] !== c[1]) problems.push(`APP_VERSION (${v && v[1]}) and sw.js CACHE (${c && c[1]}) must match`);
 }
 
 const badName = /^(data\.json|box-key.*|inbox-token.*|devices.*\.json|kdf\.json|notify-state\.json|vapid.*|subscriptions.*|.*\.pem|\.env(\..*)?)$/i;

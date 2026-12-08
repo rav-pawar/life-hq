@@ -95,6 +95,8 @@ html { -webkit-text-size-adjust: 100%; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0;
   background: none; border: 0; border-radius: 10px; font-size: 1.3rem; line-height: 1; color: var(--text); cursor: pointer; }
 .icon-btn:hover { background: var(--card2); }
+/* v29: header buttons that open a page (🩺) use the active-pill colours while that page is open. */
+.icon-btn[aria-pressed="true"] { background: var(--blue); color: #fff; }
 .tabs { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; height: 100%;
   overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; -ms-overflow-style: none;
   padding: 0 8px; scroll-padding-inline: 24px;

@@ -561,9 +561,8 @@ body.view-health #s-health .section-head { display: none; }
 @media (max-width: 420px) { .hstrip { gap: 4px; } .hcell { padding: 7px 1px 6px; } .hcell-num { font-size: .85rem; } }
 .hcell.open { border-color: rgba(76,141,255,.45); background: rgba(76,141,255,.08); } .hcell.open .hcell-frac { color: #8fb6ff; }
 
-/* Notifications button badge + page */
+/* Notifications bell badge + New tag on alert cards */
 .bell-btn { position: relative; }
 .bell-badge { position: absolute; top: 1px; right: -1px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
   background: var(--red); color: #fff; font-size: .68rem; font-weight: 700; line-height: 17px; text-align: center; }
-#notifPanel .item.unread { border-left: 3px solid var(--blue); }
-#notifPanel .new-tag { background: var(--blue); color: #fff; font-size: .68rem; font-weight: 700; border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: middle; }
+#s-alerts .new-tag { background: var(--blue); color: #fff; font-size: .68rem; font-weight: 700; border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: middle; }

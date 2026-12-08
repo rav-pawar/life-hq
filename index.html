@@ -25,7 +25,7 @@
     <!-- Shown when new data or a new app version is ready; applied by itself after 10 s without interaction. -->
     <button id="updPill" class="upd-pill hidden" type="button" aria-live="polite">🔄 Update available · tap to refresh</button>
     <div class="actions">
-      <button id="bellBtn" class="icon-btn bell-btn" aria-label="Notifications" title="Notifications" aria-expanded="false">🔔<span id="bellBadge" class="bell-badge hidden" aria-hidden="true">0</span></button>
+      <button id="bellBtn" class="icon-btn bell-btn" aria-label="Notifications" title="Notifications">🔔<span id="bellBadge" class="bell-badge hidden" aria-hidden="true">0</span></button>
       <button id="lockBtn" class="icon-btn" aria-label="Lock / Forget this device" title="Lock / Forget this device">🔒</button>
       <button id="menuBtn" class="icon-btn" aria-label="Settings" title="Settings" aria-expanded="false">⚙️</button>
     </div>
@@ -33,14 +33,6 @@
 
   <main>
     <div id="banner" class="banner hidden" role="status"></div>
-
-    <!-- Notifications page: every push this device received (newest first); opening it marks them read. -->
-    <section id="notifPanel" class="card hidden" aria-label="Notifications">
-      <div class="section-head"><h2>🔔 Notifications</h2><button id="notifClose" class="btn ghost small">Close</button></div>
-      <p class="muted small">Pushes this device received, newest first (last 100, kept 60 days). Stored on this device only.</p>
-      <div id="notifList" class="list"></div>
-      <p id="notifEmpty" class="empty hidden">No notifications yet on this device.</p>
-    </section>
 
     <!-- Settings panel (available before enrollment too, for notification setup) -->
     <section id="settings" class="card hidden">

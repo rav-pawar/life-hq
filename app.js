@@ -7,7 +7,7 @@
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   let reg = null;
   // Version of this page's code; must equal CACHE in sw.js (bump both together). A different live sw.js = new code.
-  const APP_VERSION = 'life-hq-v24';
+  const APP_VERSION = 'life-hq-v25';
 
   // In-memory only. Plaintext data is never written to storage.
   const st = { env: null, device: null, data: null, overrides: {}, flashId: null, noData: false, lastSync: 0, offline: false, lastCheck: 0 };
@@ -1777,7 +1777,6 @@
     const pending = all.filter(a => a.status === 'pending');
     const fresh = pending.filter(a => alertDay(a) >= today), old = pending.filter(a => alertDay(a) < today);
     const urgent = fresh.filter(a => a.type === 'urgent');
-    if (navigator.setAppBadge) { try { urgent.length ? navigator.setAppBadge(urgent.length) : navigator.clearAppBadge(); } catch (e) { /* ignore */ } }
     if (!st.data && !st.noData) return; // locked: keep history off screen
     const summaries = fresh.filter(a => a.type === 'summary');
     const info = fresh.filter(a => a.type === 'info');
@@ -1798,6 +1797,45 @@
       if (node) { node.classList.add('flash'); const det = node.querySelector('details'); if (det) det.open = true; node.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     }
   }
+  // ================= Notifications page (per-device push history) =================
+  // sw.js records every push in IndexedDB (HQDB.addNotif). The bell shows the unread count (also the app badge);
+  // opening the page lists them newest first and marks them all read.
+  async function refreshNotifBadge() {
+    const n = await HQDB.unreadNotifCount().catch(() => 0);
+    const b = $('bellBadge');
+    b.textContent = n > 99 ? '99+' : String(n);
+    b.classList.toggle('hidden', n === 0);
+    $('bellBtn').setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications');
+    if (navigator.setAppBadge) { try { n ? await navigator.setAppBadge(n) : await navigator.clearAppBadge(); } catch (e) { /* ignore */ } }
+    return n;
+  }
+  function notifCard(a, isNew) {
+    const c = el('div', 'item' + (isNew ? ' unread' : '') + (a.type === 'urgent' ? ' urgent' : ''));
+    const t = el('p', 'title', a.title || 'Life HQ');
+    if (isNew) t.appendChild(el('span', 'new-tag', 'New'));
+    c.appendChild(t);
+    if (a.body) c.appendChild(el('p', 'body', a.body));
+    if (a.items && a.items.length) { const ul = el('ul'); a.items.forEach(i => ul.appendChild(el('li', null, i))); c.appendChild(ul); }
+    c.appendChild(metaRow(a, []));
+    return c;
+  }
+  async function renderNotifs() {
+    const list = await HQDB.listNotifs().catch(() => []);
+    const unlocked = !!(st.data || st.noData);
+    const isNew = new Set(list.filter(x => !x.read).map(x => x.id));
+    $('notifList').replaceChildren(...(unlocked ? list.map(a => notifCard(a, isNew.has(a.id))) : []));
+    $('notifEmpty').textContent = unlocked ? 'No notifications yet on this device.' : 'Unlock this device to see your notifications.';
+    $('notifEmpty').classList.toggle('hidden', unlocked && list.length > 0);
+    if (unlocked && isNew.size) { await HQDB.markNotifsRead().catch(() => {}); }
+    await refreshNotifBadge();
+  }
+  async function toggleNotifs(force) {
+    const open = typeof force === 'boolean' ? force : $('notifPanel').classList.contains('hidden');
+    $('notifPanel').classList.toggle('hidden', !open);
+    $('bellBtn').setAttribute('aria-expanded', String(open));
+    if (open) { await renderNotifs(); $('notifPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  }
+
   async function dismissAllOld() {
     const old = await oldPendingAlerts();
     if (!old.length) { renderAlerts(); return; }
@@ -1998,6 +2036,8 @@
       await showSub();
       if (!sub) { banner('No push subscription yet: the code has only the device key. Tap "Enable notifications" to add it.'); $('setup').classList.remove('hidden'); }
     });
+    $('bellBtn').addEventListener('click', () => toggleNotifs());
+    $('notifClose').addEventListener('click', () => toggleNotifs(false));
     $('testBtn').addEventListener('click', testPush);
     $('clearBtn').addEventListener('click', clearOld);
     $('clearBtn2').addEventListener('click', clearOld);
@@ -2012,7 +2052,10 @@
     $('addIdeaBtn').addEventListener('click', addIdea);
     $('undoBtn').addEventListener('click', undoAny);
     window.addEventListener('pagehide', flushNoteDeletes);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNoteDeletes(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushNoteDeletes();
+      else if (!$('notifPanel').classList.contains('hidden')) renderNotifs(); else refreshNotifBadge();
+    });
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', ev => {
         const d = ev.data || {};
@@ -2022,7 +2065,7 @@
           refreshData('push', true).then(async () => { const e = upd.env; if (e) { upd.env = null; await applyData(e).catch(console.error); scheduleApply(); } });
         } else if (d.kind === 'alert' || d.kind === 'refresh-data') {
           // A push arrived while the page is open: the new alert / data waits for the idle gate.
-          if (d.kind === 'alert') { upd.alerts = true; scheduleApply(); }
+          if (d.kind === 'alert') { upd.alerts = true; scheduleApply(); if ($('notifPanel').classList.contains('hidden')) refreshNotifBadge(); else renderNotifs(); }
           refreshData('push', true); // a push usually means new data
         } else if (d.kind === 'sub-changed') { refreshSetup(); refreshEnroll(); }
       });
@@ -2051,6 +2094,7 @@
       try { st.device = await createDevice(); } catch (e) { banner('⚠️ Could not create a device key: ' + e.message); }
     }
     await unlockFlow();
+    refreshNotifBadge().catch(() => {});
     st.lastCheck = Date.now();
     checkCode(true); // a tab opened from a stale cached shell finds the new version right away
     renderSyncState().catch(() => {});

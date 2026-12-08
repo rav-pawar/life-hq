@@ -4,6 +4,8 @@
   const DB_NAME = 'life-hq';
   const DB_VERSION = 1;
   let dbPromise = null;
+  const NOTIF_PREFIX = 'notif:', NOTIF_MAX = 100, NOTIF_MAX_AGE_MS = 60 * 864e5;
+  const notifRange = () => IDBKeyRange.bound(NOTIF_PREFIX, NOTIF_PREFIX + '\uffff');
 
   function open() {
     if (dbPromise) return dbPromise;
@@ -52,6 +54,39 @@
       });
     },
     getAll() { return tx('alerts', 'readonly', s => reqP(s.getAll())); },
+
+    // ---- Notification history (this device only). One record per push in the existing `meta` store under
+    // 'notif:<id>' (no schema change, so an open page can never block the service worker). Newest first, capped.
+    addNotif(n) {
+      return tx('meta', 'readwrite', async s => {
+        const key = NOTIF_PREFIX + n.id;
+        const existing = await reqP(s.get(key));
+        const rec = { id: String(n.id), type: n.type, title: n.title, body: n.body || '', ts: n.ts || Date.now(),
+          receivedAt: existing ? existing.receivedAt : Date.now(), read: existing ? !!existing.read : false };
+        if (n.items && n.items.length) rec.items = n.items.slice(0, 20);
+        if (n.url) rec.url = n.url;
+        s.put(rec, key);
+        const all = (await reqP(s.getAll(notifRange()))).filter(x => x && x.id !== rec.id).concat([rec]);
+        all.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+        const cutoff = Date.now() - NOTIF_MAX_AGE_MS;
+        all.forEach((x, i) => { if (i >= NOTIF_MAX || (x.ts || x.receivedAt || 0) < cutoff) s.delete(NOTIF_PREFIX + x.id); });
+        return rec;
+      });
+    },
+    listNotifs() {
+      return tx('meta', 'readonly', s => reqP(s.getAll(notifRange()))).then(a => (a || []).sort((x, y) => (y.ts || 0) - (x.ts || 0)));
+    },
+    unreadNotifCount() {
+      return tx('meta', 'readonly', s => reqP(s.getAll(notifRange()))).then(a => (a || []).filter(x => x && !x.read).length);
+    },
+    markNotifsRead() {
+      return tx('meta', 'readwrite', async s => {
+        const all = await reqP(s.getAll(notifRange()));
+        let n = 0;
+        for (const x of all) if (x && !x.read) { x.read = true; s.put(x, NOTIF_PREFIX + x.id); n++; }
+        return n;
+      });
+    },
     setStatus(id, status) {
       return tx('alerts', 'readwrite', async s => {
         const rec = await reqP(s.get(id));

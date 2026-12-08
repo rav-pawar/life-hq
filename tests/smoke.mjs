@@ -41,6 +41,9 @@ for (const directive of [
 ]) if (!html.includes(directive)) problems.push(`index.html CSP missing: ${directive}`);
 if (!/<link[^>]+rel="manifest"[^>]+manifest\.webmanifest/i.test(html)) problems.push('index.html missing manifest link');
 if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)) problems.push('index.html has an inline <script> (CSP blocks it)');
+for (const bellId of ['bellBtn', 'bellBadge', 'notifPanel']) {
+  if (!html.includes(`id="${bellId}"`)) problems.push(`index.html missing #${bellId} (notifications page)`);
+}
 for (const section of ['s-today', 's-money', 's-family', 's-charging', 's-home', 's-supplies', 's-alerts']) {
   if (!html.includes(`id="${section}"`)) problems.push(`index.html missing #${section} deep link`);
 }
@@ -81,7 +84,7 @@ try {
 } catch (e) { problems.push('data.enc.json is not valid JSON: ' + e.message); }
 
 const sw = read('sw.js');
-for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEventListener('notificationclick'", 'HQDB.putAlert']) {
+for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEventListener('notificationclick'", 'HQDB.putAlert', 'HQDB.addNotif']) {
   if (!sw.includes(token)) problems.push(`sw.js missing ${token}`);
 }
 

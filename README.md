@@ -22,7 +22,7 @@ tests/smoke.mjs
 - `config.js` contains only the public VAPID key, the public inbox key and the inbox repo name.
 - The CSP is strict and has no inline scripts/styles. `connect-src` allows only the site and
   `https://api.github.com` for the sync-back inbox.
-- `sw.js` handles Web Push, the alert history in IndexedDB and the offline shell. Bump `CACHE`
+- `sw.js` handles Web Push, the alert and notification history in IndexedDB (the 🔔 page with its unread badge; per device, last 100 / 60 days) and the offline shell. Bump `CACHE`
   whenever the shell changes; keep `APP_VERSION` in `app.js` in step.
 
 ## Test

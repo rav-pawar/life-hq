@@ -2,12 +2,15 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
+  // v31: null-safe listener. A page can briefly run new JS on an older cached index.html (service worker swap mid-load);
+  // a missing element must never abort wire()/init() and leave the app stuck on the enrol screen.
+  const on = (id, ev, fn, opt) => { const e = document.getElementById(id); if (e) e.addEventListener(ev, fn, opt); };
   const cfg = self.LIFE_HQ_CONFIG || {};
   const L = self.LifeLogic;
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   let reg = null;
   // Version of this page's code; must equal CACHE in sw.js (bump both together). A different live sw.js = new code.
-  const APP_VERSION = 'life-hq-v30';
+  const APP_VERSION = 'life-hq-v31';
 
   // In-memory only. Plaintext data is never written to storage.
   const st = { env: null, device: null, data: null, overrides: {}, flashId: null, noData: false, lastSync: 0, offline: false, lastCheck: 0 };
@@ -369,7 +372,7 @@
     }
   }
   function wireSync() {
-    $('saveTokenBtn').addEventListener('click', async () => {
+    on('saveTokenBtn', 'click', async () => {
       const t = $('tokenInput').value.trim();
       if (!/^(github_pat_|ghp_|gho_)[A-Za-z0-9_]{20,}$/.test(t)) { $('syncStatus').textContent = 'That does not look like a GitHub token (it starts with github_pat_).'; return; }
       $('syncStatus').textContent = 'Checking the token…';
@@ -383,20 +386,20 @@
       if (st.data) renderSync(); else renderSyncState();
       scheduleSync(500);
     });
-    $('removeTokenBtn').addEventListener('click', async () => {
+    on('removeTokenBtn', 'click', async () => {
       if (!confirm('Turn off automatic sync on this device? The token is deleted here and will not be re-provisioned until you tap \u201cUse automatic sync\u201d.')) return;
       await removeToken(); await setAutoOff(true);
       $('syncStatus').textContent = 'Automatic sync turned off on this device. Changes stay here until you copy them or turn sync back on.';
       if (st.data) renderSync(); else renderSyncState();
     });
-    $('autoSyncBtn').addEventListener('click', async () => {
+    on('autoSyncBtn', 'click', async () => {
       await setAutoOff(false);
       if (sync.source === 'manual') await removeToken(); // back to the token delivered with the data
       await provisionToken();
       $('syncStatus').textContent = (await getToken()) ? 'Automatic sync on ✓' : 'Automatic sync on; it connects with the next data update.';
       if (st.data) renderSync(); else renderSyncState();
     });
-    $('testSyncBtn').addEventListener('click', async () => {
+    on('testSyncBtn', 'click', async () => {
       $('syncStatus').textContent = 'Sending an encrypted test…';
       const n = await syncNow({ test: true });
       $('syncStatus').textContent = n ? `✓ Test sync sent${n > 0 ? ' (issue #' + n + ')' : ''}. Your assistant's box will mark it applied on its next inbox run.` : '⚠️ Test sync failed: ' + (sync.lastError || 'not ready');
@@ -593,7 +596,7 @@
     // Native confirm() blocks the page; count it as "dialog open" and as activity when it closes.
     const nativeConfirm = window.confirm.bind(window);
     window.confirm = msg => { upd.dialogs++; try { return nativeConfirm(msg); } finally { upd.dialogs--; upd.lastActivity = Date.now(); } };
-    $('updPill').addEventListener('click', () => applyPending(true));
+    on('updPill', 'click', () => applyPending(true));
     document.addEventListener('visibilitychange', () => checkAll('visible'));
     addEventListener('focus', () => checkAll('focus'));
     addEventListener('pageshow', ev => { if (ev.persisted) checkAll('pageshow', true); });
@@ -2019,45 +2022,45 @@
   function wire() {
     wireNav();
     wireSync();
-    $('lockBtn').addEventListener('click', forgetDevice);
-    $('forgetBtn').addEventListener('click', forgetDevice);
-    $('newKeyBtn').addEventListener('click', newKey);
-    $('retryBtn').addEventListener('click', () => unlockFlow());
-    $('copyEnrollBtn').addEventListener('click', () => copyText($('enrollJson'), $('copyEnrollBtn'), '📋 Copy', '✅ Copied! Paste it to your assistant'));
-    $('deviceName').addEventListener('input', async () => { await HQDB.setMeta('deviceName', $('deviceName').value.slice(0, 40)).catch(() => {}); refreshEnroll(); });
-    $('noDataBtn').addEventListener('click', () => { st.noData = true; openDashboard(); });
-    $('enableBtn').addEventListener('click', enable);
-    $('enableBtn2').addEventListener('click', enable);
-    $('copyBtn').addEventListener('click', copySub);
-    $('copySyncBtn').addEventListener('click', () => copyText($('syncJson'), $('copySyncBtn'), '📋 Copy changes', '✅ Copied! Paste it to your assistant'));
-    $('hideSubBtn').addEventListener('click', () => $('subBox').classList.add('hidden'));
-    $('menuBtn').addEventListener('click', () => { const open = $('settings').classList.toggle('hidden') === false; $('menuBtn').setAttribute('aria-expanded', String(open)); });
-    $('showSubBtn').addEventListener('click', async () => {
+    on('lockBtn', 'click', forgetDevice);
+    on('forgetBtn', 'click', forgetDevice);
+    on('newKeyBtn', 'click', newKey);
+    on('retryBtn', 'click', () => unlockFlow());
+    on('copyEnrollBtn', 'click', () => copyText($('enrollJson'), $('copyEnrollBtn'), '📋 Copy', '✅ Copied! Paste it to your assistant'));
+    on('deviceName', 'input', async () => { await HQDB.setMeta('deviceName', $('deviceName').value.slice(0, 40)).catch(() => {}); refreshEnroll(); });
+    on('noDataBtn', 'click', () => { st.noData = true; openDashboard(); });
+    on('enableBtn', 'click', enable);
+    on('enableBtn2', 'click', enable);
+    on('copyBtn', 'click', copySub);
+    on('copySyncBtn', 'click', () => copyText($('syncJson'), $('copySyncBtn'), '📋 Copy changes', '✅ Copied! Paste it to your assistant'));
+    on('hideSubBtn', 'click', () => $('subBox').classList.add('hidden'));
+    on('menuBtn', 'click', () => { const open = $('settings').classList.toggle('hidden') === false; $('menuBtn').setAttribute('aria-expanded', String(open)); });
+    on('showSubBtn', 'click', async () => {
       const sub = await currentSub().catch(() => null);
       await showSub();
       if (!sub) { banner('No push subscription yet: the code has only the device key. Tap "Enable notifications" to add it.'); $('setup').classList.remove('hidden'); }
     });
-    $('bellBtn').addEventListener('click', () => goToAlerts());
+    on('bellBtn', 'click', () => goToAlerts());
     // v29: header 🩺 button. Opens the full-page view like the old pill; tapping it again goes back to Today.
-    $('healthBtn').addEventListener('click', () => {
+    on('healthBtn', 'click', () => {
       if ($('dash').classList.contains('hidden')) return;
       const id = document.body.classList.contains('view-health') ? 's-today' : 's-health';
       history.replaceState(null, '', location.pathname + location.search + '#' + id);
       scrollToSection(id, true);
     });
-    $('testBtn').addEventListener('click', testPush);
-    $('clearBtn').addEventListener('click', clearOld);
-    $('clearBtn2').addEventListener('click', clearOld);
-    $('dismissOldBtn').addEventListener('click', dismissAllOld);
-    $('noteInput').addEventListener('input', updateNoteCounter);
-    $('noteInput').addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); if (!$('addNoteBtn').disabled) addNote(); } });
-    $('addNoteBtn').addEventListener('click', addNote);
-    for (const id of ['ideaTitle', 'ideaDetails']) $(id).addEventListener('input', updateIdeaForm);
-    $('ideaPriority').addEventListener('change', updateIdeaForm);
-    $('ideaTitle').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); if (!$('addIdeaBtn').disabled) addIdea(); } });
-    $('ideaDetails').addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); if (!$('addIdeaBtn').disabled) addIdea(); } });
-    $('addIdeaBtn').addEventListener('click', addIdea);
-    $('undoBtn').addEventListener('click', undoAny);
+    on('testBtn', 'click', testPush);
+    on('clearBtn', 'click', clearOld);
+    on('clearBtn2', 'click', clearOld);
+    on('dismissOldBtn', 'click', dismissAllOld);
+    on('noteInput', 'input', updateNoteCounter);
+    on('noteInput', 'keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); if (!$('addNoteBtn').disabled) addNote(); } });
+    on('addNoteBtn', 'click', addNote);
+    for (const id of ['ideaTitle', 'ideaDetails']) on(id, 'input', updateIdeaForm);
+    on('ideaPriority', 'change', updateIdeaForm);
+    on('ideaTitle', 'keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); if (!$('addIdeaBtn').disabled) addIdea(); } });
+    on('ideaDetails', 'keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); if (!$('addIdeaBtn').disabled) addIdea(); } });
+    on('addIdeaBtn', 'click', addIdea);
+    on('undoBtn', 'click', undoAny);
     window.addEventListener('pagehide', flushNoteDeletes);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') flushNoteDeletes();
@@ -2085,8 +2088,20 @@
     setInterval(() => { if (sync.lastError && Date.now() - sync.lastTry > 60000) scheduleSync(0); }, 60000);
   }
 
+  // v31: index.html carries <meta name="app-version">. If it differs from this script (old cached HTML + new JS, or the
+  // reverse, right after a release), reload once so both come from the same service-worker cache. Guarded: never loops.
+  function reloadOnShellSkew() {
+    const m = document.querySelector('meta[name="app-version"]');
+    if (m && m.content === APP_VERSION) return false;
+    try { if (sessionStorage.getItem('lhqShellSkew') === APP_VERSION) return false; sessionStorage.setItem('lhqShellSkew', APP_VERSION); } catch (e) { return false; }
+    console.info('Life HQ: page and script versions differ, reloading once');
+    location.reload();
+    return true;
+  }
+
   async function init() {
     wire();
+    if (reloadOnShellSkew()) return;
     try { await registerSW(); } catch (e) { banner('⚠️ Could not start service worker: ' + e.message); }
     await refreshSetup().catch(() => {});
     st.flashId = location.hash && !location.hash.startsWith('#s-') ? decodeURIComponent(location.hash.slice(1)) : null;

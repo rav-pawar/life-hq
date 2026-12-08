@@ -135,7 +135,7 @@ for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEv
     }
   }
   const app = read('app.js');
-  const wire = /\$\('healthBtn'\)\.addEventListener\('click', \(\) => \{([\s\S]*?)\n    \}\);/.exec(app);
+  const wire = /\bon\('healthBtn', 'click', \(\) => \{([\s\S]*?)\n    \}\);/.exec(app);
   if (!wire) problems.push("app.js: #healthBtn is not wired");
   else {
     if (!/view-health'\) \? 's-today' : 's-health'/.test(wire[1])) problems.push('app.js: #healthBtn should toggle between the full-page view and Today');
@@ -189,10 +189,25 @@ const badName = /^(data\.json|box-key.*|inbox-token.*|devices.*\.json|kdf\.json|
   }
 })(root, '');
 
+// v31: a stale cached index.html running new app.js (service worker swapped mid-load) must not abort startup.
+// Regression for the v29 🩺 button: a bare $('healthBtn').addEventListener threw on the old HTML and left the app on the enrol screen.
+{
+  const app = read('app.js'), html = read('index.html'), sw = read('sw.js');
+  if (/\$\((['"])[A-Za-z0-9_]+\1\)\.addEventListener\(/.test(app)) problems.push('app.js: use the null-safe on(id, event, fn) for element listeners, not $(id).addEventListener (a stale cached index.html would abort startup)');
+  if (!/const on = \(id, ev, fn, opt\) => \{ const e = document\.getElementById\(id\); if \(e\) e\.addEventListener/.test(app)) problems.push('app.js: null-safe on() helper missing');
+  if (/\$\(id\)\.addEventListener/.test(app)) problems.push('app.js: $(id).addEventListener must be on(id, ...)');
+  const meta = /<meta name="app-version" content="([^"]+)">/.exec(html);
+  const v = /APP_VERSION = '([^']+)'/.exec(app), c = /const CACHE = '([^']+)'/.exec(sw);
+  if (!meta || !v || meta[1] !== v[1] || !c || c[1] !== v[1]) problems.push(`index.html <meta name="app-version"> (${meta && meta[1]}) must equal APP_VERSION and sw.js CACHE`);
+  if (html.indexOf('name="app-version"') > 1024) problems.push('index.html: app-version meta should be near the top of <head>');
+  if (!/function reloadOnShellSkew\(\)[\s\S]*?lhqShellSkew[\s\S]*?location\.reload\(\)/.test(app) || !/wire\(\);\s*if \(reloadOnShellSkew\(\)\) return;/.test(app)) problems.push('app.js: init() must reload once on a page/script version mismatch (reloadOnShellSkew)');
+}
+
 if (problems.length) {
   console.error('PUBLIC SMOKE FAILED:');
   for (const p of [...new Set(problems)]) console.error('  - ' + p);
   process.exit(1);
 }
 console.log(`PUBLIC SMOKE OK: ${root} (v2 envelope, CSP, manifest, sections, SW, no private files)`);
+
 

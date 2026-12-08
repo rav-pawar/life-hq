@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="app-version" content="life-hq-v31">
+  <meta name="app-version" content="life-hq-v32">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
   <meta name="referrer" content="no-referrer">
@@ -26,7 +26,6 @@
     <!-- Shown when new data or a new app version is ready; applied by itself after 10 s without interaction. -->
     <button id="updPill" class="upd-pill hidden" type="button" aria-live="polite">🔄 Update available · tap to refresh</button>
     <div class="actions">
-      <button id="healthBtn" class="icon-btn" type="button" aria-label="Health" title="Health" aria-pressed="false">🩺</button>
       <button id="bellBtn" class="icon-btn bell-btn" aria-label="Notifications" title="Notifications">🔔<span id="bellBadge" class="bell-badge hidden" aria-hidden="true">0</span></button>
       <button id="lockBtn" class="icon-btn" aria-label="Lock / Forget this device" title="Lock / Forget this device">🔒</button>
       <button id="menuBtn" class="icon-btn" aria-label="Settings" title="Settings" aria-expanded="false">⚙️</button>
@@ -131,7 +130,6 @@
         <div id="todayList" class="list"></div>
         <div id="calendarBox" class="today-block hidden"></div>
         <div id="todoBox" class="today-block hidden"></div>
-        <div id="healthBox" class="today-block hidden"></div>
       </section>
 
       <section id="s-alerts" class="sec">
@@ -223,10 +221,6 @@
         <div id="wikiBox" class="wiki"></div>
       </section>
 
-      <section id="s-health" class="sec health-sec">
-        <div id="healthRoot"></div>
-      </section>
-
       <section id="s-sync" class="card sec">
         <h2>🔄 Changes to sync <span id="syncCount" class="pill">0</span></h2>
         <p id="syncLead" class="muted small">Taps (done, charged, low, paid…) are sent to your assistant automatically once a sync token is set (⚙️ Settings). Fallback: copy this and paste it to your assistant.</p>
@@ -247,7 +241,6 @@
   <script src="config.js"></script>
   <script src="db.js"></script>
   <script src="logic.js"></script>
-  <script src="health.js"></script>
   <script src="crypto.js"></script>
   <script src="app.js"></script>
 </body>

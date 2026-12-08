@@ -242,17 +242,17 @@
   }
 
   // ---- To-dos (v15): Google Tasks (source 'google-tasks', READ-ONLY, filled by tools/gtasks.js) + Life HQ's own
-  // to-dos from email (source 'email') and the daily health plan (source 'health', v18), tickable: todo:<id> taps
+  // to-dos from email (source 'email'), tickable: todo:<id> taps
   // sync as todo.done / todo.undone, data only ----
   const TODO_ID_RE = /^todo-[a-z0-9][a-z0-9-]{2,80}$/;
   const EMAIL_DONE_DAYS = 14;   // done email to-dos stay visible (folded) this long after doneOn
-  const todoTickable = t => !!t && (t.source === 'email' || t.source === 'health') && TODO_ID_RE.test(String(t.id || ''));
-  // Applies this device's pending ticks (email / health to-dos) and adds daysLeft / overdue / tickable / doneLocally.
+  const todoTickable = t => !!t && t.source === 'email' && TODO_ID_RE.test(String(t.id || ''));
+  // Applies this device's pending ticks (email to-dos) and adds daysLeft / overdue / tickable / doneLocally.
   function todoAll(data, overrides, today) {
     return ((((data || {}).todos) || {}).items || []).filter(t => t && t.id && t.title).map(t => {
       const tick = todoTickable(t), v = tick ? (overrides || {})['todo:' + t.id] : null, vd = tick ? (overrides || {})['tododis:' + t.id] : null;
       const done = v && typeof v.done === 'boolean' ? v.done : !!t.done;
-      const dismissed = vd && typeof vd.dismissed === 'boolean' ? vd.dismissed : tick && !!t.dismissed;   // v16: email / health to-dos
+      const dismissed = vd && typeof vd.dismissed === 'boolean' ? vd.dismissed : tick && !!t.dismissed;   // v16: email to-dos
       const daysLeft = isYMD(t.due) ? daysBetween(today, t.due) : null;
       return Object.assign({}, t, { done, dismissed, tickable: tick, doneLocally: !!v && v.done !== !!t.done, dismissedLocally: !!vd && vd.dismissed !== !!t.dismissed,
         daysLeft, overdue: !done && !dismissed && daysLeft != null && daysLeft < 0 });
@@ -302,116 +302,6 @@
     const upcoming = all.filter(t => inToday(t) && t.daysLeft > 0 && t.daysLeft <= settingsOf(data).todoUpcomingDays).sort(sortDue);
     return { today: todayList, upcoming, groups, openCount: all.filter(t => !t.done && !t.dismissed).length,
       authExpired: !!todos.authExpired, authExpiredAt: todos.authExpiredAt || null, fetchedAt: todos.fetchedAt || null };
-  }
-
-  // ---- Health plan (v18): daily items with source 'health'. They never enter the normal due/overdue to-do list,
-  // Today only shows the ones due exactly today, and the To-do tab groups all of them by day (past days included).
-  const healthTime = t => { const m = hhmmToMin(t && t.time); return m == null ? 24 * 60 : m; };
-  const healthSort = (a, b) => healthTime(a) - healthTime(b) || String(a.title || '').localeCompare(String(b.title || ''));
-  const healthAll = (data, overrides, today) => todoAll(data, overrides, today).filter(t => t.source === 'health');
-  // Today's health items only (never overdue ones), open + done, dismissed hidden. Sorted by time, then title.
-  function healthToday(data, todayISO, overrides) {
-    if (!isYMD(todayISO)) return [];
-    return healthAll(data, overrides || {}, todayISO).filter(t => !t.dismissed && t.due === todayISO).sort(healthSort);
-  }
-  // All health items grouped by due date (ascending). Each day: { date, theme, items, dismissed, total, done, open }.
-  // `items` are the non-dismissed ones (open + done); `done`/`total` power the "x/y done" row.
-  function healthByDay(data, overrides, todayISO) {
-    const today = isYMD(todayISO) ? todayISO : istDate(Date.now());
-    const days = new Map();
-    for (const t of healthAll(data, overrides || {}, today)) {
-      if (!isYMD(t.due)) continue;
-      let g = days.get(t.due);
-      if (!g) { g = { date: t.due, theme: '', items: [], dismissed: [], total: 0, done: 0, open: 0 }; days.set(t.due, g); }
-      if (t.dismissed) g.dismissed.push(t); else g.items.push(t);
-    }
-    return [...days.values()].sort((a, b) => a.date.localeCompare(b.date)).map(g => {
-      g.items.sort(healthSort); g.dismissed.sort(healthSort);
-      const themed = g.items.find(t => t.theme) || g.dismissed.find(t => t.theme);
-      g.theme = themed ? String(themed.theme) : '';
-      g.total = g.items.length; g.done = g.items.filter(t => t.done).length; g.open = g.total - g.done;
-      return g;
-    });
-  }
-
-  // ---- Health tab (v21): plan phases, the day log, and how far back editing is allowed ----
-  const HEALTH_EDIT_DAYS = 1; // today and yesterday are editable, nothing older
-  const ymdMs = s => Date.parse(s + 'T00:00:00Z');
-  function healthPlan(data) { const h = (data || {}).health; return (h && h.plan) || null; }
-  function healthPhase(data, dateISO) {
-    const plan = healthPlan(data); if (!plan || !Array.isArray(plan.phases)) return null;
-    const d = isYMD(dateISO) ? dateISO : istDate(Date.now());
-    return plan.phases.find(p => p && isYMD(p.start) && p.start <= d && (!p.end || d <= p.end)) || null;
-  }
-  function healthProgress(data, dateISO) {
-    const d = isYMD(dateISO) ? dateISO : istDate(Date.now());
-    const phase = healthPhase(data, d); if (!phase) return null;
-    const day = Math.max(1, Math.round((ymdMs(d) - ymdMs(phase.start)) / 86400000) + 1);
-    const total = isYMD(phase.end) ? Math.round((ymdMs(phase.end) - ymdMs(phase.start)) / 86400000) + 1 : null;
-    return { phase, day, total, pct: total ? Math.min(100, Math.round((day / total) * 100)) : 0 };
-  }
-  // Published log for the date, with this device's pending change layered on top.
-  function healthDay(data, dateISO, overrides) {
-    if (!isYMD(dateISO)) return {};
-    const log = ((data || {}).health || {}).log || {};
-    const base = (log && typeof log[dateISO] === 'object' && log[dateISO]) || {};
-    const o = (overrides || {})['health:' + dateISO];
-    return o && typeof o === 'object' ? Object.assign({}, base, o) : Object.assign({}, base);
-  }
-  function healthEditable(dateISO, todayISO) {
-    if (!isYMD(dateISO) || !isYMD(todayISO)) return false;
-    const diff = Math.round((ymdMs(todayISO) - ymdMs(dateISO)) / 86400000);
-    return diff >= 0 && diff <= HEALTH_EDIT_DAYS;
-  }
-  // Merge a new patch into the unsent edits already queued for that day. The queue replaces the stored
-  // override, so without this a second save would silently drop the first one's fields.
-  const HEALTH_PATCH_KEYS = ['floor', 'strength', 'pain', 'mood', 'weight', 'waist', 'bpSys', 'bpDia', 'note'];
-  function mergeHealthPatch(current, patch) {
-    const out = Object.assign({}, current && typeof current === 'object' ? current : {});
-    delete out.at; delete out.keep;
-    const p = patch && typeof patch === 'object' ? patch : {};
-    for (const k of HEALTH_PATCH_KEYS) if (k in p) out[k] = p[k];
-    return out;
-  }
-  const ymdAdd = (iso, n) => istDate(Date.parse(iso + 'T00:00:00Z') + n * 86400000);
-  // One day of the scoreboard: how many actions, how many ticked, whether the floor was done, and a state.
-  // state: future | empty (no actions) | full | partial | missed
-  function healthDayStatus(data, dateISO, overrides, todayISO) {
-    if (!isYMD(dateISO)) return null;
-    const today = isYMD(todayISO) ? todayISO : istDate(Date.now());
-    const all = healthAll(data, overrides || {}, dateISO).filter(t => t.due === dateISO && !t.dismissed);
-    const done = all.filter(t => t.done).length;
-    const total = all.length;
-    const log = healthDay(data, dateISO, overrides);
-    const planUi = (((data || {}).health || {}).plan || {}).ui || {};
-    const floorKeywords = (Array.isArray(planUi.floorKeywords) ? planUi.floorKeywords : [])
-      .filter(k => typeof k === 'string' && k.trim());
-    const matched = floorKeywords.length ? all.filter(t => {
-      const title = String(t.title || '').toLowerCase();
-      return floorKeywords.some(k => title.includes(k.toLowerCase()));
-    }) : [];
-    const floor = log.floor === true ? true
-      : log.floor === false ? false
-      : (matched.length > 0 && matched.every(t => t.done));
-    const state = dateISO > today ? 'future'
-      : total === 0 ? 'empty'
-      : done === total ? 'full'
-      : dateISO === today ? 'open'
-      : done > 0 ? 'partial'
-      : 'missed';
-    return { date: dateISO, total, done, floor: !!floor, state };
-  }
-  // The last `n` days ending today, oldest first. Anchored to today, not to the date being viewed.
-  function healthLastDays(data, todayISO, overrides, n) {
-    const today = isYMD(todayISO) ? todayISO : istDate(Date.now());
-    const count = Math.max(1, Math.min(31, n || 7));
-    const out = [];
-    for (let i = count - 1; i >= 0; i -= 1) {
-      const d = ymdAdd(today, -i);
-      const s = healthDayStatus(data, d, overrides, today);
-      if (s) { s.label = ['S', 'M', 'T', 'W', 'T', 'F', 'S'][new Date(d + 'T00:00:00Z').getUTCDay()]; out.push(s); }
-    }
-    return out;
   }
 
   // ---- Notes to self (synced through the inbox as note.add / note.delete) ----
@@ -736,7 +626,6 @@
       }
     }
     // v16: dated Google tasks of the primary list ('Tasks') push once on their due date (generic, sanitized text).
-    // v18: health-plan items never enter todoView.today, so they are never pushed by this check.
     if (nowMin >= hhmmToMin(s.dailyAlertTime)) {
       for (const t of todoView(data, {}, today).today) {
         if (t.source !== 'google-tasks' || t.daysLeft !== 0) continue;
@@ -802,7 +691,7 @@
 
   g.LifeLogic = { istDate, istMinutes, istWeekday, addDays, daysBetween, weekdayOf, hhmmToMin, fmtTime, fmtDate, relDays, isYMD,
     settingsOf, nextMaintenanceSaturday, isMaintenanceSaturday, maintenanceTasks, maintenanceWeekend, maintenanceOverview, applianceIcon, moneyItems,
-    noticeItems, calendarEvents, todoItems, todoView, todoTickable, TODO_ID_RE, healthToday, healthByDay, healthPlan, healthPhase, healthProgress, healthDay, healthEditable, mergeHealthPatch, healthDayStatus, healthLastDays, noteItems, cleanNoteText, NOTE_MAX, NOTE_ID_RE, wikiSanitize, wikiPacked, wikiHref, wikiSvgOk, ideaItems, cleanIdeaTitle, cleanIdeaDetails, IDEA_ID_RE, IDEA_STATUSES, IDEA_STATUS_LABEL, IDEA_PRIORITIES, IDEA_TITLE_MAX, IDEA_DETAILS_MAX, dedupeLead, schoolDay, holidayEntry, holidayDates, noSchoolReason, nextSchoolDay,
+    noticeItems, calendarEvents, todoItems, todoView, todoTickable, TODO_ID_RE, noteItems, cleanNoteText, NOTE_MAX, NOTE_ID_RE, wikiSanitize, wikiPacked, wikiHref, wikiSvgOk, ideaItems, cleanIdeaTitle, cleanIdeaDetails, IDEA_ID_RE, IDEA_STATUSES, IDEA_STATUS_LABEL, IDEA_PRIORITIES, IDEA_TITLE_MAX, IDEA_DETAILS_MAX, dedupeLead, schoolDay, holidayEntry, holidayDates, noSchoolReason, nextSchoolDay,
     chargingDevices, supplyItems, festivalDayInfo, festivalTriviaToday, activeFestivals, upcomingFestivals,
     todayItems, dueAlerts, noticePushTitle, sensitiveReason, pushSafeText, schoolRunPush };
   if (typeof module === 'object' && module.exports) module.exports = g.LifeLogic;

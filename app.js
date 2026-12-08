@@ -10,7 +10,7 @@
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   let reg = null;
   // Version of this page's code; must equal CACHE in sw.js (bump both together). A different live sw.js = new code.
-  const APP_VERSION = 'life-hq-v31';
+  const APP_VERSION = 'life-hq-v32';
 
   // In-memory only. Plaintext data is never written to storage.
   const st = { env: null, device: null, data: null, overrides: {}, flashId: null, noData: false, lastSync: 0, offline: false, lastCheck: 0 };
@@ -98,7 +98,7 @@
     st.data = null;
     $('dash').classList.add('hidden');
     $('tabs').classList.add('hidden');
-    for (const id of ['todayList', 'calendarBox', 'todoBox', 'healthBox', 'todoSection', 'notesList', 'ideasList', 'wikiBox', 'moneyList', 'noticeList', 'familyList', 'chargingList', 'weekendBox', 'homeList', 'suppliesList', 'urgentList', 'summaryList', 'infoList']) $(id).replaceChildren();
+    for (const id of ['todayList', 'calendarBox', 'todoBox', 'todoSection', 'notesList', 'ideasList', 'wikiBox', 'moneyList', 'noticeList', 'familyList', 'chargingList', 'weekendBox', 'homeList', 'suppliesList', 'urgentList', 'summaryList', 'infoList']) $(id).replaceChildren();
     $('noteInput').value = '';
     $('ideaTitle').value = ''; $('ideaDetails').value = ''; ideaDraft.title = ideaDraft.details = '';
     $('syncJson').value = '';
@@ -184,12 +184,6 @@
     if (kind === 'notice') { const n = find((d.notices || {}).items); return !n || (n.status === 'done' ? 'done' : 'open') === v.status; }
     if (kind === 'todo') { const t = find((d.todos || {}).items); return !t || !!t.done === !!v.done; }
     if (kind === 'tododis') { const t = find((d.todos || {}).items); return !t || !!t.dismissed === !!v.dismissed; }
-    if (kind === 'health') {
-      const e = ((((d || {}).health || {}).log) || {})[id] || {};
-      const norm = x => (x === '' || x === null ? undefined : x);
-      return ['floor', 'strength', 'pain', 'mood', 'weight', 'waist', 'bpSys', 'bpDia', 'note']
-        .every(k => norm(v[k]) === norm(e[k]));
-    }
     if (kind === 'noticedis') { const n = find((d.notices || {}).items); return !n || (n.status === 'dismissed') === !!v.dismissed; }
     if (kind === 'note') {
       // Applied = the box has the note (add) or a tombstone for it (add or delete): a delete is never cleared before it lands.
@@ -212,6 +206,8 @@
     if (st.data) {
       const base = Date.parse(st.data.updatedAt || 0) || 0;
       for (const [k, v] of Object.entries(all)) {
+        // v32: Health was removed; drop any edit still queued from the old Health page (never sent).
+        if (k.startsWith('health:')) { delete all[k]; await HQDB.delLocal(k).catch(() => {}); continue; }
         if (!v || (v.at || 0) > base) continue;
         if (reflected(k, v, st.data)) { delete all[k]; await HQDB.delLocal(k).catch(() => {}); await markApplied(k); }
         else all[k] = Object.assign({}, v, { keep: true });
@@ -238,11 +234,6 @@
       else if (kind === 'notice') change = { type: 'notice.status', id, status: v.status, date: v.date, at };
       else if (kind === 'todo') change = { type: v.done ? 'todo.done' : 'todo.undone', id, at };
       else if (kind === 'tododis') change = { type: v.dismissed ? 'todo.dismiss' : 'todo.restore', id, at };
-      else if (kind === 'health') {
-        const ch = { type: 'health.day', d: id, at };
-        for (const k of ['floor', 'strength', 'pain', 'mood', 'weight', 'waist', 'bpSys', 'bpDia', 'note']) if (k in v) ch[k] = v[k];
-        change = ch;
-      }
       else if (kind === 'noticedis') change = { type: v.dismissed ? 'notice.dismiss' : 'notice.restore', id, at };
       else if (kind === 'note') change = v.op === 'delete' ? { type: 'note.delete', id, at } : v.op === 'edit' ? { type: 'note.edit', id, text: v.text, at } : { type: 'note.add', id, text: v.text, createdAt: v.createdAt, at };
       else if (kind === 'idea') change = v.op === 'delete' ? { type: 'idea.delete', id, at }
@@ -700,7 +691,6 @@
     $('todayList').replaceChildren(...(list.length ? list : [el('p', 'empty', 'Nothing due today. 🎉')]));
     renderCalendar(now, today);
     renderTodos(today);
-    renderHealthToday(today);
   }
 
   const TODAY_SHOW = 5, TODO_SHOW = 5;
@@ -756,8 +746,7 @@
 
   // ---- To-dos (v15) ----
   // Google Tasks items are READ-ONLY here (shown with an "open in Google Tasks" link); Life HQ's own to-dos from email
-  // (source 'email': card dues, society maintenance, electricity …) and the daily health plan (source 'health', v18)
-  // have a tick that queues todo:<id> through the inbox (todo.done / todo.undone; the box only updates its data, never
+  // (source 'email': card dues, society maintenance, electricity …) have a tick that queues todo:<id> through the inbox (todo.done / todo.undone; the box only updates its data, never
   // Google). Optimistic like notes.
   const dueTxt = t => t.overdue ? (t.daysLeft === -1 ? 'overdue · yesterday' : `overdue · ${-t.daysLeft} days`) : t.daysLeft === 0 ? 'today' : t.daysLeft === 1 ? 'tomorrow' : L.fmtDate(t.due);
   function reconnectNote(v, short) {
@@ -790,12 +779,7 @@
     const x = el('li', 'todo-item' + (t.done ? ' done' : '') + (t.sub ? ' sub' : ''));
     const mid = el('div', 'todo-main');
     const title = el(t.tickable ? 'label' : 'span', 'todo-title');
-    const timeText = t.source === 'health' && opts && opts.time ? opts.time : '';
-    if (timeText) {
-      const line = el('span', 'todo-title-line');
-      line.append(el('span', 'todo-time', timeText), el('span', 'todo-title-text', t.title));
-      title.appendChild(line);
-    } else title.textContent = t.title;
+    title.textContent = t.title;
     if (t.tickable) {
       const cb = el('input', 'todo-cb'); cb.type = 'checkbox'; cb.checked = t.done; cb.id = 'tdc-' + (++todoSeq);
       cb.setAttribute('aria-label', (t.done ? 'Reopen: ' : 'Mark done: ') + t.title);
@@ -804,7 +788,7 @@
       x.appendChild(cb);
     } else { const d = el('span', 'todo-dot', t.done ? '✓' : t.sub ? '↳' : '○'); d.setAttribute('aria-hidden', 'true'); x.appendChild(d); }
     mid.appendChild(title);
-    const listName = t.source === 'email' ? 'Bills & dues' : t.source === 'health' ? 'Health plan' : t.list || 'Google Tasks';
+    const listName = t.source === 'email' ? 'Bills & dues' : t.list || 'Google Tasks';
     const meta = [opts && opts.subtitle ? opts.subtitle : null, opts && opts.showList ? listName : null,
       !(opts && opts.compact) ? t.notes : null].filter(Boolean);
     if (meta.length) mid.appendChild(el('span', 'todo-notes', meta.join(' · ')));
@@ -822,120 +806,6 @@
     if (r.childNodes.length) x.appendChild(r);
     return x;
   }
-  // v18: daily health plan (source 'health'). Today only ever shows today's items; the To-do tab groups every day.
-  function healthTime(t) {
-    return t.time && L.hhmmToMin(t.time) != null ? L.fmtTime(t.time) : '';
-  }
-  function renderHealthToday(today) {
-    const box = $('healthBox');
-    const items = L.healthToday(st.data, today, st.overrides);
-    if (!items.length) { box.replaceChildren(); box.classList.add('hidden'); return; }
-    box.classList.remove('hidden');
-    const c = el('div', 'card-lite todo health-today');
-    const head = el('div', 'todo-head');
-    head.appendChild(el('p', 'block-title', '🩺 Health today'));
-    const go = el('button', 'btn small ghost', 'Health plan ›'); go.type = 'button';
-    go.addEventListener('click', () => scrollToSection('s-todos', true));
-    head.appendChild(go); c.appendChild(head);
-    const ul = el('ul', 'todo-list');
-    for (const t of items) ul.appendChild(todoLi(t, { compact: true, hideDue: true, time: healthTime(t) }));
-    c.appendChild(ul);
-    box.replaceChildren(c);
-  }
-  // To-do tab: "🩺 Health plan" (today, expanded) first, then "Rest of the plan" (one collapsed row per other day).
-  function renderHealthGroup(today, out) {
-    const days = L.healthByDay(st.data, st.overrides, today);
-    if (!days.length) return;
-    const items = L.healthToday(st.data, today, st.overrides);
-    const dismissed = days.flatMap(d => d.dismissed);
-    const c = el('div', 'card-lite todo-group health-group');
-    const head = el('div', 'todo-head');
-    head.append(el('p', 'block-title', '🩺 Health plan'), el('span', 'muted small', 'daily plan · tick when done'));
-    c.appendChild(head);
-    if (items.length) {
-      const ul = el('ul', 'todo-list');
-      for (const t of items) ul.appendChild(todoLi(t, { dismiss: true, hideDue: true, time: healthTime(t) }));
-      c.appendChild(ul);
-    } else c.appendChild(el('p', 'muted small todo-ro', 'Nothing planned today.'));
-    const others = days.filter(d => d.date !== today && d.items.length);
-    if (others.length) {
-      const rest = remember(el('details', 'more-rows health-rest'), 'health-rest', false, true);
-      const rs = el('summary'); rs.append(el('span', null, 'Rest of the plan'), el('span', 'chev', '›'));
-      const wrap = el('div');
-      for (const d of others) {
-        const det = remember(el('details', 'todo-fold health-day'), 'health-day:' + d.date, false, true);
-        const ds = el('summary');
-        const left = el('div', 'grow');
-        left.append(el('span', 'todo-title', L.fmtDate(d.date)), el('span', 'todo-notes', d.theme ? ' · ' + d.theme : ''));
-        ds.append(left, el('span', 'pill blue', `${d.done}/${d.total} done`), el('span', 'chev', '›'));
-        const body = el('div', 'todo-fold-body');
-        const ul = el('ul', 'todo-list');
-        for (const t of d.items) ul.appendChild(todoLi(t, { dismiss: true, hideDue: true, time: healthTime(t) }));
-        body.appendChild(ul);
-        det.append(ds, body); wrap.appendChild(det);
-      }
-      rest.append(rs, wrap); c.appendChild(rest);
-    }
-    if (dismissed.length) {
-      const det = remember(el('details', 'more-rows'), 'todo-dis:health');
-      const ds = el('summary'); ds.append(el('span', 'muted', `Dismissed (${dismissed.length})`), el('span', 'chev', '›'));
-      const ul = el('ul', 'todo-list');
-      for (const t of dismissed) ul.appendChild(todoLi(t, { compact: true, dismiss: true, hideDue: true, time: healthTime(t) }));
-      det.append(ds, ul); c.appendChild(det);
-    }
-    out.push(c);
-  }
-
-  // ---- Health page (v21): full-page view inside the container. Only today and yesterday are editable. ----
-  function hShift(iso, n) { return L.istDate(Date.parse(iso + 'T00:00:00Z') + n * 86400000); }
-  function setHealthView(on) {
-    document.body.classList.toggle('view-health', on);
-    // v29: the header 🩺 button shows whether the full-page view is open.
-    const hb = $('healthBtn');
-    if (hb) hb.setAttribute('aria-pressed', String(!!on));
-    if (on) { try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { /* ignore */ } }
-  }
-  function renderHealthView() {
-    const root = $('healthRoot');
-    if (!root) return;
-    if (!window.LifeHealth || !st.data) { root.replaceChildren(); return; }
-    const today = L.istDate(nowMs());
-    const date = L.healthEditable(st.healthDate, today) ? st.healthDate : today;
-    st.healthDate = date;
-    const prev = hShift(date, -1);
-    const dayGroup = L.healthByDay(st.data, st.overrides, date).find(g => g.date === date);
-    const ctx = {
-      data: st.data, today, date, overrides: st.overrides || {},
-      items: L.healthToday(st.data, date, st.overrides),
-      progress: L.healthProgress(st.data, date),
-      log: L.healthDay(st.data, date, st.overrides),
-      strip: L.healthLastDays(st.data, today, st.overrides, 7),
-      isEditable: iso => L.healthEditable(iso, today),
-      dismissed: dayGroup ? dayGroup.dismissed : [],
-      restore: id => setDismiss('tododis', id, todoBaseDismissed(id), false, ''),
-      editable: L.healthEditable(date, today),
-      canPrev: L.healthEditable(prev, today),
-      prevDate: prev,
-      nextDate: hShift(date, 1),
-      queued: !!((st.overrides || {})['health:' + date]),
-      tick: (item, checked) => tickTodo(item, checked),
-      saveDay: patch => {
-        // Merge into any unsent edits for this day: a second save must never drop the first one's fields.
-        const key = 'health:' + date;
-        const cur = (st.overrides && st.overrides[key]) || {};
-        setLocal(key, L.mergeHealthPatch(cur, patch));
-      },
-      setDate: iso => { st.healthDate = iso; renderHealthView(); },
-      onBack: () => {
-        setHealthView(false);
-        history.replaceState(null, '', location.pathname + location.search + '#s-today');
-        scrollToSection('s-today', true);
-      },
-      toast
-    };
-    window.LifeHealth.render(root, ctx);
-  }
-
   // Today: open to-dos due today or overdue (all sources); hidden when there are none (unless Google needs reconnecting).
   function renderTodos(today) {
     const v = L.todoView(st.data, st.overrides, today), items = v.today;
@@ -976,7 +846,6 @@
     const v = L.todoView(st.data, st.overrides, today);
     $('todoCount').textContent = String(v.openCount);
     const out = [];
-    renderHealthGroup(today, out);
     const warn = reconnectNote(v); if (warn) out.push(warn);
     for (const g of v.groups) {
       // v16: Bills & dues (email) and the primary Google list ('Tasks') are open; other lists are one collapsed row
@@ -1725,11 +1594,11 @@
     if (st.data) {
       const now = nowMs(), today = L.istDate(now);
       const parts = [() => renderToday(now, today), () => renderTodoSection(today), renderNotes, renderIdeas, () => renderMoney(today), () => renderFamily(now, today), () => renderFestivals(today),
-        () => renderCharging(now, today), () => renderHome(today), () => renderSupplies(today), renderSync, () => { renderWiki(); }, renderHealthView];
+        () => renderCharging(now, today), () => renderHome(today), () => renderSupplies(today), renderSync, () => { renderWiki(); }];
       for (const p of parts) { try { p(); } catch (e) { console.error(e); banner('⚠️ Some data could not be shown: ' + e.message); } }
     }
     $('s-today').classList.toggle('hidden', !st.data);
-    for (const id of ['s-todos', 's-notes', 's-ideas', 's-wiki', 's-money', 's-family', 's-festivals', 's-charging', 's-home', 's-supplies', 's-sync', 's-health']) $(id).classList.toggle('hidden', !st.data);
+    for (const id of ['s-todos', 's-notes', 's-ideas', 's-wiki', 's-money', 's-family', 's-festivals', 's-charging', 's-home', 's-supplies', 's-sync']) $(id).classList.toggle('hidden', !st.data);
     await renderAlerts();
     updateSyncInfo();
   }
@@ -1822,11 +1691,6 @@
   function addNewTag(node, a) { if (newAlertIds.has(a.id)) node.querySelector('p.title').appendChild(el('span', 'new-tag', 'New')); }
   async function goToAlerts() {
     const unlocked = !!(st.data || st.noData);
-    // v30: the 🩺 full-page view hides every other section, so leave it first (hash like the pills) before jumping to Alerts.
-    if (document.body.classList.contains('view-health')) {
-      setHealthView(false);
-      history.replaceState(null, '', location.pathname + location.search + '#s-alerts');
-    }
     const unread = (await HQDB.listNotifs().catch(() => [])).filter(x => !x.read).map(x => x.id);
     if (unlocked && unread.length) {
       newAlertIds = new Set(unread);
@@ -1955,8 +1819,6 @@
   function updateActivePill() {
     nav.raf = 0;
     if ($('dash').classList.contains('hidden') || !nav.links.length) return;
-    // v29: no pill for the full-page view, so no pill is active while it is open.
-    if (document.body.classList.contains('view-health')) { setActivePill(null); return; }
     if (nav.lockId) { setActivePill(nav.lockId); return; }
     const off = headerOffset() + 8;
     let cur = null;
@@ -1967,11 +1829,14 @@
     setActivePill(cur || nav.links[0].getAttribute('href').slice(1));
   }
   function scrollToSection(id, smooth) {
-    const sec = $(id);
-    if (!sec || $('dash').classList.contains('hidden')) return;
-    const health = id === 's-health';
-    setHealthView(health);
-    if (health) { setActivePill(null); renderHealthView(); return; }
+    if ($('dash').classList.contains('hidden')) return;
+    let sec = $(id);
+    // v32: a deep link to a section that no longer exists (e.g. the removed #s-health page) falls back to Today.
+    if (!sec) {
+      id = 's-today'; sec = $(id);
+      if (!sec) return;
+      history.replaceState(null, '', location.pathname + location.search + '#s-today');
+    }
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Hold the clicked pill active while the smooth scroll runs (a short last section may never reach the top).
     nav.lockId = id; clearTimeout(nav.lockTimer);
@@ -1992,7 +1857,6 @@
     const brand = document.querySelector('.topbar .brand');
     if (brand) brand.addEventListener('click', ev => {
       ev.preventDefault();
-      setHealthView(false);
       if (location.hash) history.replaceState(null, '', location.pathname + location.search);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
@@ -2041,13 +1905,6 @@
       if (!sub) { banner('No push subscription yet: the code has only the device key. Tap "Enable notifications" to add it.'); $('setup').classList.remove('hidden'); }
     });
     on('bellBtn', 'click', () => goToAlerts());
-    // v29: header 🩺 button. Opens the full-page view like the old pill; tapping it again goes back to Today.
-    on('healthBtn', 'click', () => {
-      if ($('dash').classList.contains('hidden')) return;
-      const id = document.body.classList.contains('view-health') ? 's-today' : 's-health';
-      history.replaceState(null, '', location.pathname + location.search + '#' + id);
-      scrollToSection(id, true);
-    });
     on('testBtn', 'click', testPush);
     on('clearBtn', 'click', clearOld);
     on('clearBtn2', 'click', clearOld);

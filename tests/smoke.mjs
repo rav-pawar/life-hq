@@ -88,23 +88,23 @@ for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEv
   if (!sw.includes(token)) problems.push(`sw.js missing ${token}`);
 }
 
-// Health page must be hidden on the normal dashboard and shown only in the full-page health view (v28 regression).
+// v32: Health was removed completely (no 🩺 button, no #s-health page, no health.js, no Health to-do groups).
 {
-  const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].trim(), m[2]]);
-  const hide = rules.findIndex(([sel, body]) => sel === 'body:not(.view-health) #s-health' && /display:\s*none/.test(body));
-  const show = rules.findIndex(([sel, body]) => sel === 'body.view-health #s-health' && /display:\s*block/.test(body));
-  if (hide < 0) problems.push('styles.css: #s-health is not hidden on the normal dashboard (body:not(.view-health) #s-health { display: none })');
-  if (show < 0) problems.push('styles.css: the full-page health view rule is missing (body.view-health #s-health { display: block })');
-  if (hide >= 0 && show >= 0 && hide > show) problems.push('styles.css: the hide rule for #s-health comes after the show rule and wins');
-  // The health section must sit inside #dash, between the wiki and the sync section (no stray copy outside).
-  const dashOpen = html.indexOf('id="dash"');
-  const healths = [...html.matchAll(/id="s-health"/g)].length;
-  if (healths !== 1) problems.push(`index.html: expected exactly one #s-health, found ${healths}`);
-  if (dashOpen < 0 || html.indexOf('id="s-health"') < dashOpen) problems.push('index.html: #s-health is outside #dash');
+  const app = read('app.js'), logic = read('logic.js'), css = read('styles.css'), sw = read('sw.js');
+  if (fs.existsSync(path.join(root, 'health.js'))) problems.push('health.js should be gone (v32)');
+  if (/id="s-health"|id="healthBtn"|id="healthBox"|id="healthRoot"|src="health\.js"|🩺/.test(html)) problems.push('index.html: Health markup should be gone (v32)');
+  if (sw.includes('health.js')) problems.push('sw.js: health.js should not be precached (v32)');
+  if (/view-health|setHealthView|renderHealthView|renderHealthToday|renderHealthGroup|LifeHealth|healthBtn|'health\.day'|🩺/.test(app)) problems.push('app.js: Health code should be gone (v32)');
+  if (/healthByDay|healthToday|healthEditable|mergeHealthPatch|healthLastDays|source === 'health'/.test(logic)) problems.push('logic.js: Health helpers should be gone (v32)');
+  if (/#s-health|#healthBtn|view-health|\.health-|\.hcell|\.htoggle/.test(css.replace(/\/\*[\s\S]*?\*\//g, ''))) problems.push('styles.css: Health styles should be gone (v32)');
+  // Old #s-health deep links (widget, bookmarks) must fall back to Today instead of doing nothing.
+  const sts = /function scrollToSection\(id, smooth\) \{([\s\S]*?)\n  \}/.exec(app);
+  if (!sts || !/if \(!sec\) \{\s*id = 's-today'; sec = \$\(id\);/.test(sts[1])) problems.push('app.js: scrollToSection should fall back to Today for a missing section (v32)');
+  // Edits still queued by the old Health page are dropped, never exported as health.day.
+  if (!/k\.startsWith\('health:'\)\) \{ delete all\[k\]; await HQDB\.delLocal\(k\)/.test(app)) problems.push('app.js: loadOverrides should drop queued health: edits (v32)');
 }
 
-// v29 layout: Alerts right after Today (section + pill); Health moved from the pill row to a header button next to the bell.
+// v29 layout: Alerts right after Today (section + pill).
 {
   const ids = re => [...re].map(m => m[1]);
   const dash = html.slice(html.indexOf('id="dash"'));
@@ -117,66 +117,25 @@ for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEv
   if (pills[0] !== 's-today' || pills[1] !== 's-alerts' || pills[2] !== 's-todos') {
     problems.push(`index.html: pills should start Today, Alerts, To-do (got ${pills.slice(0, 3).join(', ')})`);
   }
-  if (pills.includes('s-health')) problems.push('index.html: the Health pill should be gone from #tabs (v29 header button)');
   for (const pill of pills) if (!secs.includes(pill)) problems.push(`index.html: pill #${pill} has no section`);
   const actM = /<div class="actions">([\s\S]*?)<\/div>/.exec(html);
   const actions = actM ? actM[1] : '';
-  const hb = /<button id="healthBtn"[^>]*>/.exec(actions);
-  if (!hb) problems.push('index.html: missing #healthBtn in .actions');
-  else {
-    for (const attr of ['class="icon-btn"', 'aria-label="Health"', 'title="Health"', 'aria-pressed="false"']) {
-      if (!hb[0].includes(attr)) problems.push(`index.html: #healthBtn missing ${attr}`);
-    }
-    if (!actions.includes('🩺</button>')) problems.push('index.html: #healthBtn should show 🩺');
-    const bell = actions.indexOf('id="bellBtn"');
-    const between = actions.slice(actions.indexOf('id="healthBtn"'), bell);
-    if (bell < 0 || actions.indexOf('id="healthBtn"') > bell || (between.match(/<button/g) || []).length !== 1) {
-      problems.push('index.html: #healthBtn should sit directly before #bellBtn');
-    }
-  }
+  if (!actions.trimStart().startsWith('<button id="bellBtn"')) problems.push('index.html: 🔔 should be the first header button (v32)');
   const app = read('app.js');
-  const wire = /\bon\('healthBtn', 'click', \(\) => \{([\s\S]*?)\n    \}\);/.exec(app);
-  if (!wire) problems.push("app.js: #healthBtn is not wired");
-  else {
-    if (!/view-health'\) \? 's-today' : 's-health'/.test(wire[1])) problems.push('app.js: #healthBtn should toggle between the full-page view and Today');
-    if (!wire[1].includes('history.replaceState') || !wire[1].includes('scrollToSection(id, true)')) problems.push('app.js: #healthBtn should update the hash and use scrollToSection like the pills');
-  }
-  const shv = /function setHealthView\(on\) \{([\s\S]*?)\n  \}/.exec(app);
-  if (!shv || !/healthBtn'\)[\s\S]*aria-pressed/.test(shv[1])) problems.push('app.js: setHealthView should keep #healthBtn aria-pressed in sync');
-  const uap = /function updateActivePill\(\) \{([\s\S]*?)\n  \}/.exec(app);
-  if (!uap || !/view-health'\)\) \{ setActivePill\(null\); return; \}/.test(uap[1])) problems.push('app.js: updateActivePill should clear the pill highlights in the full-page view');
   if (!/hashchange[\s\S]{0,120}scrollToSection\(location\.hash\.slice\(1\)/.test(app) || !/location\.hash\.startsWith\('#s-'\)\) scrollToSection/.test(app)) {
     problems.push('app.js: hash deep links should still go through scrollToSection');
-  }
-  const css = read('styles.css');
-  if (!/\.icon-btn\[aria-pressed="true"\]\s*\{[^}]*background:\s*var\(--blue\)/.test(css)) problems.push('styles.css: active header button style missing');
-  // v30: 🩺 button chip on the dark header; the pressed (open) state stays blue.
-  const chip = /\n#healthBtn\s*\{([^}]*)\}/.exec(css);
-  if (!chip || !/background:\s*rgba\(/.test(chip[1]) || !/border:\s*1px solid/.test(chip[1])) {
-    problems.push('styles.css: #healthBtn should have a tinted background and a thin border (v30)');
-  }
-  if (!/#healthBtn\[aria-pressed="true"\]\s*\{[^}]*background:\s*var\(--blue\)/.test(css)) {
-    problems.push('styles.css: pressed #healthBtn should stay blue (v30)');
   }
   const sw = read('sw.js');
   const v = /APP_VERSION = '([^']+)'/.exec(app), c = /const CACHE = '([^']+)'/.exec(sw);
   if (!v || !c || v[1] !== c[1]) problems.push(`APP_VERSION (${v && v[1]}) and sw.js CACHE (${c && c[1]}) must match`);
 }
 
-// v30: 🔔 from the 🩺 full-page view leaves that view first (hash #s-alerts, like the pills), then scrolls to Alerts and marks read as before.
+// 🔔 scrolls to Alerts and marks read.
 {
   const app = read('app.js');
   const fn = /async function goToAlerts\(\) \{([\s\S]*?)\n  \}/.exec(app);
   if (!fn) problems.push('app.js: goToAlerts missing');
-  else {
-    const b = fn[1];
-    const leave = /if \(document\.body\.classList\.contains\('view-health'\)\) \{\s*setHealthView\(false\);\s*history\.replaceState\(null, '', location\.pathname \+ location\.search \+ '#s-alerts'\);\s*\}/.exec(b);
-    if (!leave) problems.push('app.js: goToAlerts should leave the 🩺 full-page view and set the hash to #s-alerts (v30)');
-    else if (b.indexOf('scrollIntoView') < leave.index || b.indexOf('markNotifsRead') < leave.index) {
-      problems.push('app.js: goToAlerts should leave the 🩺 full-page view before scrolling to Alerts / marking read (v30)');
-    }
-    if (!b.includes("$('s-alerts').scrollIntoView") || !b.includes('markNotifsRead')) problems.push('app.js: goToAlerts should still scroll to Alerts and mark read');
-  }
+  else if (!fn[1].includes("$('s-alerts').scrollIntoView") || !fn[1].includes('markNotifsRead')) problems.push('app.js: goToAlerts should still scroll to Alerts and mark read');
 }
 
 const badName = /^(data\.json|box-key.*|inbox-token.*|devices.*\.json|kdf\.json|notify-state\.json|vapid.*|subscriptions.*|.*\.pem|\.env(\..*)?)$/i;

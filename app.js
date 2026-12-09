@@ -10,7 +10,7 @@
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   let reg = null;
   // Version of this page's code; must equal CACHE in sw.js (bump both together). A different live sw.js = new code.
-  const APP_VERSION = 'life-hq-v32';
+  const APP_VERSION = 'life-hq-v33';
 
   // In-memory only. Plaintext data is never written to storage.
   const st = { env: null, device: null, data: null, overrides: {}, flashId: null, noData: false, lastSync: 0, offline: false, lastCheck: 0 };
@@ -96,6 +96,7 @@
   function showLock(msg) {
     flushNoteDeletes(); noteEdit = null; ideaEdit = null; wiki.hash = null; // a delete waiting on its Undo toast is still queued
     st.data = null;
+    unloadGym();
     $('dash').classList.add('hidden');
     $('tabs').classList.add('hidden');
     for (const id of ['todayList', 'calendarBox', 'todoBox', 'todoSection', 'notesList', 'ideasList', 'wikiBox', 'moneyList', 'noticeList', 'familyList', 'chargingList', 'weekendBox', 'homeList', 'suppliesList', 'urgentList', 'summaryList', 'infoList']) $(id).replaceChildren();
@@ -130,6 +131,7 @@
       st.data = await LifeCrypto.decryptForDevice(st.env, st.device);
       st.noData = false;
       await provisionToken().catch(e => console.error('sync provisioning failed', e));
+      await loadGymCompanion().catch(e => console.error('gym companion failed', e));
       persistStorage();
       return '';
     } catch (e) {
@@ -152,6 +154,8 @@
     if (!confirm('Lock and forget this device?\n\nThis deletes this device\u2019s private key. The data can then no longer be opened here until you create a new key, send the new enrollment code to your assistant and they publish again.')) return;
     st.data = null; st.noData = false; st.device = null;
     await HQDB.delMeta('deviceKey').catch(() => {});
+    await HQDB.delMeta('gymHtml').catch(() => {});
+    await HQDB.delMeta('gymFp').catch(() => {});
     $('settings').classList.add('hidden');
     $('subBox').classList.add('hidden');
     showLock('Locked. This device\u2019s key was deleted; re-enrolling is needed to open the data here.');
@@ -1698,6 +1702,8 @@
     }
     await refreshNotifBadge();
     if (unlocked) {
+      setGymView(false);
+      history.replaceState(null, '', location.pathname + location.search + '#s-alerts');
       await renderAlerts();
       $('s-alerts').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -1816,9 +1822,45 @@
       }
     }
   }
+  function setGymView(on) {
+    document.body.classList.toggle('view-gym', !!on);
+    if (!on) document.body.classList.remove('gym-settings');
+    const frame = $('gym-frame');
+    if (!frame || !on) return;
+    if (!frame.getAttribute('src')) frame.setAttribute('src', 'gym.html');
+  }
+  function unloadGym() {
+    document.body.classList.remove('view-gym');
+    const frame = $('gym-frame');
+    if (frame) frame.removeAttribute('src');
+  }
+  // Decrypt gym.enc.json into IndexedDB. A failure here does not lock the dashboard.
+  // The workout log itself stays in the companion page's localStorage, not in Life HQ data.
+  async function loadGymCompanion() {
+    if (!st.device) return;
+    let env = null;
+    try {
+      const u = new URL(cfg.gymUrl || './gym.enc.json', location.href);
+      u.searchParams.set('t', Date.now().toString(36));
+      const res = await fetch(u.href, { cache: 'no-store' });
+      if (!res.ok) return;
+      env = await res.json();
+    } catch (e) { return; }
+    const fp = envFp(env);
+    const prev = await HQDB.getMeta('gymFp').catch(() => null);
+    const have = await HQDB.getMeta('gymHtml').catch(() => null);
+    if (prev === fp && typeof have === 'string' && have.length > 100000) return;
+    const obj = await LifeCrypto.decryptForDevice(env, st.device);
+    if (!obj || obj.gymCompanion !== 1 || typeof obj.html !== 'string' || obj.html.length < 100000) return;
+    await HQDB.setMeta('gymHtml', obj.html);
+    await HQDB.setMeta('gymFp', fp);
+    const frame = $('gym-frame');
+    if (frame && frame.getAttribute('src')) frame.setAttribute('src', 'gym.html?t=' + Date.now().toString(36));
+  }
   function updateActivePill() {
     nav.raf = 0;
     if ($('dash').classList.contains('hidden') || !nav.links.length) return;
+    if (document.body.classList.contains('view-gym')) { setActivePill('s-gym'); return; }
     if (nav.lockId) { setActivePill(nav.lockId); return; }
     const off = headerOffset() + 8;
     let cur = null;
@@ -1830,6 +1872,14 @@
   }
   function scrollToSection(id, smooth) {
     if ($('dash').classList.contains('hidden')) return;
+    if (id === 's-gym') {
+      setGymView(true);
+      nav.lockId = id; clearTimeout(nav.lockTimer);
+      setActivePill(id);
+      try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { /* ignore */ }
+      return;
+    }
+    setGymView(false);
     let sec = $(id);
     // v32: a deep link to a section that no longer exists (e.g. the removed #s-health page) falls back to Today.
     if (!sec) {
@@ -1857,6 +1907,7 @@
     const brand = document.querySelector('.topbar .brand');
     if (brand) brand.addEventListener('click', ev => {
       ev.preventDefault();
+      setGymView(false);
       if (location.hash) history.replaceState(null, '', location.pathname + location.search);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
@@ -1898,7 +1949,11 @@
     on('copyBtn', 'click', copySub);
     on('copySyncBtn', 'click', () => copyText($('syncJson'), $('copySyncBtn'), '📋 Copy changes', '✅ Copied! Paste it to your assistant'));
     on('hideSubBtn', 'click', () => $('subBox').classList.add('hidden'));
-    on('menuBtn', 'click', () => { const open = $('settings').classList.toggle('hidden') === false; $('menuBtn').setAttribute('aria-expanded', String(open)); });
+    on('menuBtn', 'click', () => {
+      const open = $('settings').classList.toggle('hidden') === false;
+      $('menuBtn').setAttribute('aria-expanded', String(open));
+      document.body.classList.toggle('gym-settings', open && document.body.classList.contains('view-gym'));
+    });
     on('showSubBtn', 'click', async () => {
       const sub = await currentSub().catch(() => null);
       await showSub();

@@ -426,6 +426,18 @@ details.wiki-sec > summary:focus-visible, .wiki-toc > summary:focus-visible { ou
 .wiki-table td { min-width: 8em; }
 .wiki-table .wiki-code { overflow-wrap: normal; word-break: normal; white-space: nowrap; }
 
+/* Gym tab: the companion fills the screen under the header. #s-gym stays in the dashboard
+   only so the pill has a section; the iframe is the page. */
+#s-gym { display: none; }
+.gym-frame { display: none; border: 0; }
+body.view-gym #dash { display: none; }
+body.view-gym.gym-settings .gym-frame { display: none; }
+body.view-gym .gym-frame {
+  display: block; position: fixed; z-index: 40; left: 0; right: 0; top: var(--header-total);
+  width: 100%; height: calc(100dvh - var(--header-total) - env(safe-area-inset-bottom));
+  border: 0; background: #0b1120;
+}
+
 /* Notifications bell badge + New tag on alert cards */
 .bell-btn { position: relative; }
 .bell-badge { position: absolute; top: 1px; right: -1px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;

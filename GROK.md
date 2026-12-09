@@ -9,6 +9,8 @@ site served by GitHub Pages.
 - `index.html`, `styles.css`, `app.js`, `logic.js`, `crypto.js`, `db.js`, `sw.js`, `config.js`
 - `manifest.webmanifest`, `icons/`, `privacy.html`
 - `data.enc.json` — ciphertext only; v2 per-device ECDH envelope
+- `gym.enc.json` — ciphertext only; a second v2 envelope whose plaintext is the workout companion page
+- `gym.html`, `gym-boot.js` — generic loader. No personal text. The decrypted page is stored in IndexedDB and shown in a same-origin frame so its localStorage persists
 - `tests/smoke.mjs` — dependency-free public-site invariants
 - `.nojekyll` — serve files verbatim (needed for dot directories such as `.well-known` on a user site)
 
@@ -26,11 +28,11 @@ site served by GitHub Pages.
 4. **Site versioning:** every site change bumps `sw.js` `CACHE` and `app.js` `APP_VERSION` together.
    GitHub Pages caches for up to 10 minutes; the service worker fetches the shell with a cache
    buster, so a missing bump leaves installed PWAs on old code.
-5. **`data.enc.json` stays v2.** `v:2`, `alg:ECDH-P256+HKDF-SHA256+A256GCM`, recipients with exactly
+5. **`data.enc.json` and `gym.enc.json` stay v2.** `v:2`, `alg:ECDH-P256+HKDF-SHA256+A256GCM`, recipients with exactly
    `kid, epk, salt, iv, wrapped`, no `kdf`/password fields. The smoke test enforces the shape. The
-   private `tools/encrypt.js` is the only writer.
+   private `tools/encrypt.js` is the only writer. Do not put the workout companion's text in `gym.html` or `gym-boot.js`.
 6. **No secrets in `config.js`.** It contains only the public VAPID key, the box public inbox key, the
-   inbox repo name and the data URL.
+   inbox repo name, the data URL and the gym envelope URL.
 7. **Alert history is IndexedDB.** Web Push is handled by `sw.js`, which writes each alert with
    `HQDB.putAlert` before showing it. Do not replace Web Push with a native channel without feeding
    the Alerts tab; the Android app deliberately keeps the TWA/Web Push path.

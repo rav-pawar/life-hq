@@ -3,6 +3,7 @@
 self.LIFE_HQ_CONFIG = {
   vapidPublicKey: 'BH24n_KSQPijOKSu8Mby0eM6C7cZ-uhIHZemzxfTJyJX8BjDLIPEM_68mo7nFHuyqQMoHqFPQ6gGJPcljhYBzAg',
   dataUrl: './data.enc.json',
+  gymUrl: './gym.enc.json',
   // Sync back: devices encrypt their changes to this box PUBLIC key (private half stays in the private repo) and post
   // them as issues to this private repo. Safe to publish.
   inboxRepo: 'rav-pawar/life-hq-inbox',

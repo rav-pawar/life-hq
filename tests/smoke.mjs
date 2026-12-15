@@ -114,8 +114,8 @@ for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEv
   }
   const navM = /<nav id="tabs"[\s\S]*?<\/nav>/.exec(html);
   const pills = navM ? ids(navM[0].matchAll(/<a href="#(s-[a-z]+)">/g)) : [];
-  if (pills[0] !== 's-today' || pills[1] !== 's-alerts' || pills[2] !== 's-gym' || pills[3] !== 's-todos') {
-    problems.push(`index.html: pills should start Today, Alerts, Gym, To-do (got ${pills.slice(0, 4).join(', ')})`);
+  if (pills[0] !== 's-today' || pills[1] !== 's-alerts' || pills[2] !== 's-todos') {
+    problems.push(`index.html: pills should start Today, Alerts, To-do (got ${pills.slice(0, 3).join(', ')})`);
   }
   for (const pill of pills) if (!secs.includes(pill)) problems.push(`index.html: pill #${pill} has no section`);
   const actM = /<div class="actions">([\s\S]*?)<\/div>/.exec(html);
@@ -130,25 +130,17 @@ for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEv
   if (!v || !c || v[1] !== c[1]) problems.push(`APP_VERSION (${v && v[1]}) and sw.js CACHE (${c && c[1]}) must match`);
 }
 
-// v33: Gym is a same-origin frame. The public loader has no companion text; the page is ciphertext in gym.enc.json.
+// v34: the Gym companion is gone. Workouts stay in the Momentum app. Old #s-gym links fall through
+// to Today because the section no longer exists.
 {
-  for (const file of ['gym.html', 'gym-boot.js', 'gym.enc.json']) need(file, 20);
-  const loader = read('gym.html') + '\n' + read('gym-boot.js');
-  if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(read('gym.html'))) problems.push('gym.html has an inline script');
-  if (loader.length > 4000) problems.push('gym loader is too large to be the empty shell');
-  if (/cult_nilakh|cdn\.tailwindcss\.com|localStorage/.test(loader)) problems.push('gym loader contains companion text');
+  if (html.includes('href="#s-gym"') || html.includes('id="gym-frame"') || html.includes('id="s-gym"')) problems.push('index.html: Gym tab should stay removed');
   const swg = read('sw.js'), appg = read('app.js');
-  if (!swg.includes('gym.enc.json') || !swg.includes('./gym.html') || !swg.includes('./gym-boot.js')) problems.push('sw.js should precache the gym loader and fetch gym.enc.json');
-  if (!appg.includes("id === 's-gym'") || !appg.includes('function setGymView') || !appg.includes('gymHtml')) problems.push('app.js: Gym view missing');
-  if (!html.includes('id="gym-frame"') || !html.includes('href="#s-gym"') || !html.includes('id="s-gym"')) problems.push('index.html: Gym tab or frame missing');
-  if (!read('config.js').includes("gymUrl: './gym.enc.json'")) problems.push('config.js missing gymUrl');
-  try {
-    const g = JSON.parse(read('gym.enc.json'));
-    if (g.v !== 2 || !Array.isArray(g.recipients) || !g.recipients.length) problems.push('gym.enc.json is not a v2 envelope');
-    if ('kdf' in g || 'salt' in g || 'iter' in g || 'password' in g) problems.push('gym.enc.json has a password/KDF field');
-    const extra = Object.keys(g).filter(k => !['v', 'alg', 'recipients', 'iv', 'ct'].includes(k));
-    if (extra.length) problems.push('gym.enc.json has unexpected fields: ' + extra.join(', '));
-  } catch (e) { problems.push('gym.enc.json is not valid JSON: ' + e.message); }
+  if (swg.includes('gym.enc.json') || swg.includes('./gym.html') || swg.includes('./gym-boot.js')) problems.push('sw.js should not precache the gym loader');
+  if (appg.includes('loadGymCompanion') || appg.includes("id === 's-gym'") || appg.includes('function setGymView')) problems.push('app.js: Gym view should stay removed');
+  if (read('config.js').includes('gymUrl')) problems.push('config.js should not point at gym.enc.json');
+  for (const file of ['gym.html', 'gym-boot.js', 'gym.enc.json']) {
+    if (fs.existsSync(path.join(root, file))) problems.push(file + ' should be removed');
+  }
 }
 
 // 🔔 scrolls to Alerts and marks read.

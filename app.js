@@ -10,7 +10,7 @@
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   let reg = null;
   // Version of this page's code; must equal CACHE in sw.js (bump both together). A different live sw.js = new code.
-  const APP_VERSION = 'life-hq-v33';
+  const APP_VERSION = 'life-hq-v34';
 
   // In-memory only. Plaintext data is never written to storage.
   const st = { env: null, device: null, data: null, overrides: {}, flashId: null, noData: false, lastSync: 0, offline: false, lastCheck: 0 };
@@ -131,7 +131,6 @@
       st.data = await LifeCrypto.decryptForDevice(st.env, st.device);
       st.noData = false;
       await provisionToken().catch(e => console.error('sync provisioning failed', e));
-      await loadGymCompanion().catch(e => console.error('gym companion failed', e));
       persistStorage();
       return '';
     } catch (e) {
@@ -1822,45 +1821,9 @@
       }
     }
   }
-  function setGymView(on) {
-    document.body.classList.toggle('view-gym', !!on);
-    if (!on) document.body.classList.remove('gym-settings');
-    const frame = $('gym-frame');
-    if (!frame || !on) return;
-    if (!frame.getAttribute('src')) frame.setAttribute('src', 'gym.html');
-  }
-  function unloadGym() {
-    document.body.classList.remove('view-gym');
-    const frame = $('gym-frame');
-    if (frame) frame.removeAttribute('src');
-  }
-  // Decrypt gym.enc.json into IndexedDB. A failure here does not lock the dashboard.
-  // The workout log itself stays in the companion page's localStorage, not in Life HQ data.
-  async function loadGymCompanion() {
-    if (!st.device) return;
-    let env = null;
-    try {
-      const u = new URL(cfg.gymUrl || './gym.enc.json', location.href);
-      u.searchParams.set('t', Date.now().toString(36));
-      const res = await fetch(u.href, { cache: 'no-store' });
-      if (!res.ok) return;
-      env = await res.json();
-    } catch (e) { return; }
-    const fp = envFp(env);
-    const prev = await HQDB.getMeta('gymFp').catch(() => null);
-    const have = await HQDB.getMeta('gymHtml').catch(() => null);
-    if (prev === fp && typeof have === 'string' && have.length > 100000) return;
-    const obj = await LifeCrypto.decryptForDevice(env, st.device);
-    if (!obj || obj.gymCompanion !== 1 || typeof obj.html !== 'string' || obj.html.length < 100000) return;
-    await HQDB.setMeta('gymHtml', obj.html);
-    await HQDB.setMeta('gymFp', fp);
-    const frame = $('gym-frame');
-    if (frame && frame.getAttribute('src')) frame.setAttribute('src', 'gym.html?t=' + Date.now().toString(36));
-  }
   function updateActivePill() {
     nav.raf = 0;
     if ($('dash').classList.contains('hidden') || !nav.links.length) return;
-    if (document.body.classList.contains('view-gym')) { setActivePill('s-gym'); return; }
     if (nav.lockId) { setActivePill(nav.lockId); return; }
     const off = headerOffset() + 8;
     let cur = null;
@@ -1872,14 +1835,6 @@
   }
   function scrollToSection(id, smooth) {
     if ($('dash').classList.contains('hidden')) return;
-    if (id === 's-gym') {
-      setGymView(true);
-      nav.lockId = id; clearTimeout(nav.lockTimer);
-      setActivePill(id);
-      try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { /* ignore */ }
-      return;
-    }
-    setGymView(false);
     let sec = $(id);
     // v32: a deep link to a section that no longer exists (e.g. the removed #s-health page) falls back to Today.
     if (!sec) {
@@ -1952,7 +1907,6 @@
     on('menuBtn', 'click', () => {
       const open = $('settings').classList.toggle('hidden') === false;
       $('menuBtn').setAttribute('aria-expanded', String(open));
-      document.body.classList.toggle('gym-settings', open && document.body.classList.contains('view-gym'));
     });
     on('showSubBtn', 'click', async () => {
       const sub = await currentSub().catch(() => null);

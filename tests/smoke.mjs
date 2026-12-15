@@ -143,6 +143,13 @@ for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEv
   }
 }
 
+// The Life HQ logo scrolls to the top; no call to the removed Gym view may remain anywhere (it would throw).
+{
+  const app = read('app.js');
+  if (/setGymView\s*\(/.test(app)) problems.push('app.js: calls the removed setGymView (breaks the 🔔 and logo taps)');
+  if (!/\.topbar \.brand'\)[\s\S]{0,200}scrollTo\(\{ top: 0/.test(app)) problems.push('app.js: the logo tap should scroll to the top');
+}
+
 // v35: 🔔 opens the Notifications list (marks read); "Go to Alerts" scrolls to Alerts.
 {
   const app = read('app.js');

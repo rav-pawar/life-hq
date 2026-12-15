@@ -1882,7 +1882,6 @@
     const brand = document.querySelector('.topbar .brand');
     if (brand) brand.addEventListener('click', ev => {
       ev.preventDefault();
-      setGymView(false);
       if (location.hash) history.replaceState(null, '', location.pathname + location.search);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });

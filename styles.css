@@ -426,8 +426,10 @@ details.wiki-sec > summary:focus-visible, .wiki-toc > summary:focus-visible { ou
 .wiki-table td { min-width: 8em; }
 .wiki-table .wiki-code { overflow-wrap: normal; word-break: normal; white-space: nowrap; }
 
-/* Notifications bell badge + New tag on alert cards */
+/* Notifications bell badge + list */
 .bell-btn { position: relative; }
 .bell-badge { position: absolute; top: 1px; right: -1px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
   background: var(--red); color: #fff; font-size: .68rem; font-weight: 700; line-height: 17px; text-align: center; }
-#s-alerts .new-tag { background: var(--blue); color: #fff; font-size: .68rem; font-weight: 700; border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: middle; }
+#notifPanel .row-btns { margin-top: 10px; }
+#notifPanel .item.unread { border-left: 3px solid var(--blue); }
+#notifPanel .new-tag { background: var(--blue); color: #fff; font-size: .68rem; font-weight: 700; border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: middle; }

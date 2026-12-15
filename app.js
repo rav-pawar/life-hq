@@ -10,7 +10,7 @@
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   let reg = null;
   // Version of this page's code; must equal CACHE in sw.js (bump both together). A different live sw.js = new code.
-  const APP_VERSION = 'life-hq-v34';
+  const APP_VERSION = 'life-hq-v35';
 
   // In-memory only. Plaintext data is never written to storage.
   const st = { env: null, device: null, data: null, overrides: {}, flashId: null, noData: false, lastSync: 0, offline: false, lastCheck: 0 };
@@ -1622,7 +1622,6 @@
   function urgentCard(a, old) {
     const c = el('div', 'item urgent' + (old ? ' old' : '')); c.id = 'a-' + a.id;
     c.appendChild(el('p', 'title', a.title.includes('🚨') ? a.title : '🚨 ' + a.title));
-    addNewTag(c, a);
     if (a.body) c.appendChild(el('p', 'body', a.body));
     if (a.items && a.items.length) { const ul = el('ul'); a.items.forEach(i => ul.appendChild(el('li', null, i))); c.appendChild(ul); }
     c.appendChild(metaRow(a, [actionBtn('✓ Mark done', 'done', a.id, 'done'), actionBtn('Dismiss', '', a.id, 'dismissed')]));
@@ -1634,7 +1633,6 @@
     const s = el('summary');
     s.appendChild(el('span', 'chev', '›'));
     s.appendChild(el('p', 'title', (a.type === 'summary' && !a.title.includes('📋') ? '📋 ' : '') + a.title));
-    addNewTag(s, a);
     if (a.body) s.appendChild(el('p', 'body', a.body));
     d.appendChild(s);
     if (a.items && a.items.length) { const ul = el('ul'); a.items.forEach(i => ul.appendChild(el('li', null, i))); d.appendChild(ul); }
@@ -1679,9 +1677,10 @@
   }
   // ================= Notifications bell (per-device push history) =================
   // sw.js records every push in IndexedDB (HQDB.addNotif). The bell shows the unread count (also the app badge).
-  // Tapping it scrolls to the existing Alerts section and marks the stored history read, which clears the badge.
-  // The items that were unread at that moment get a small "New" tag until the next render or the page is hidden.
-  let newAlertIds = new Set();
+  // Tapping it opens the 🔔 Notifications list at the top of the page: every push this device received, newest first.
+  // Opening it (when unlocked) marks them all read, which clears the badge; the ones that were unread get a "New" tag
+  // while the list stays open. "Go to Alerts" closes the list and scrolls to the Alerts section.
+  let notifNewIds = new Set();
   async function refreshNotifBadge() {
     const n = await HQDB.unreadNotifCount().catch(() => 0);
     const b = $('bellBadge');
@@ -1691,21 +1690,42 @@
     if (navigator.setAppBadge) { try { n ? await navigator.setAppBadge(n) : await navigator.clearAppBadge(); } catch (e) { /* ignore */ } }
     return n;
   }
-  function addNewTag(node, a) { if (newAlertIds.has(a.id)) node.querySelector('p.title').appendChild(el('span', 'new-tag', 'New')); }
-  async function goToAlerts() {
+  function notifCard(a, isNew) {
+    const c = el('div', 'item' + (isNew ? ' unread' : '') + (a.type === 'urgent' ? ' urgent' : ''));
+    const t = el('p', 'title', a.title || 'Life HQ');
+    if (isNew) t.appendChild(el('span', 'new-tag', 'New'));
+    c.appendChild(t);
+    if (a.body) c.appendChild(el('p', 'body', a.body));
+    if (a.items && a.items.length) { const ul = el('ul'); a.items.forEach(i => ul.appendChild(el('li', null, i))); c.appendChild(ul); }
+    c.appendChild(metaRow(a, []));
+    return c;
+  }
+  async function renderNotifs() {
+    const list = await HQDB.listNotifs().catch(() => []);
     const unlocked = !!(st.data || st.noData);
-    const unread = (await HQDB.listNotifs().catch(() => [])).filter(x => !x.read).map(x => x.id);
-    if (unlocked && unread.length) {
-      newAlertIds = new Set(unread);
-      await HQDB.markNotifsRead().catch(() => {});
-    }
+    if (unlocked) list.filter(x => !x.read).forEach(x => notifNewIds.add(x.id));
+    $('notifList').replaceChildren(...(unlocked ? list.map(a => notifCard(a, notifNewIds.has(a.id))) : []));
+    $('notifEmpty').textContent = unlocked ? 'No notifications yet on this device.' : 'Unlock this device to see your notifications.';
+    $('notifEmpty').classList.toggle('hidden', unlocked && list.length > 0);
+    $('notifToAlerts').classList.toggle('hidden', !unlocked);
+    if (unlocked && notifNewIds.size) await HQDB.markNotifsRead().catch(() => {});
     await refreshNotifBadge();
-    if (unlocked) {
-      setGymView(false);
-      history.replaceState(null, '', location.pathname + location.search + '#s-alerts');
-      await renderAlerts();
-      $('s-alerts').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+  }
+  async function toggleNotifs(force) {
+    const panel = $('notifPanel');
+    if (!panel) { await goToAlerts(); return; } // a stale cached index.html without the list
+    const open = typeof force === 'boolean' ? force : panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !open);
+    $('bellBtn').setAttribute('aria-expanded', String(open));
+    if (open) { notifNewIds = new Set(); await renderNotifs(); panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    else notifNewIds = new Set();
+  }
+  async function goToAlerts() {
+    if (!(st.data || st.noData)) return;
+    if ($('notifPanel')) await toggleNotifs(false);
+    history.replaceState(null, '', location.pathname + location.search + '#s-alerts');
+    await renderAlerts();
+    $('s-alerts').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async function dismissAllOld() {
@@ -1913,7 +1933,9 @@
       await showSub();
       if (!sub) { banner('No push subscription yet: the code has only the device key. Tap "Enable notifications" to add it.'); $('setup').classList.remove('hidden'); }
     });
-    on('bellBtn', 'click', () => goToAlerts());
+    on('bellBtn', 'click', () => toggleNotifs());
+    on('notifClose', 'click', () => toggleNotifs(false));
+    on('notifToAlerts', 'click', () => goToAlerts());
     on('testBtn', 'click', testPush);
     on('clearBtn', 'click', clearOld);
     on('clearBtn2', 'click', clearOld);
@@ -1930,7 +1952,7 @@
     window.addEventListener('pagehide', flushNoteDeletes);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') flushNoteDeletes();
-      else if (newAlertIds.size) { newAlertIds = new Set(); renderAlerts(); refreshNotifBadge(); }
+      else if ($('notifPanel') && !$('notifPanel').classList.contains('hidden')) renderNotifs();
       else refreshNotifBadge();
     });
     if ('serviceWorker' in navigator) {
@@ -1942,7 +1964,7 @@
           refreshData('push', true).then(async () => { const e = upd.env; if (e) { upd.env = null; await applyData(e).catch(console.error); scheduleApply(); } });
         } else if (d.kind === 'alert' || d.kind === 'refresh-data') {
           // A push arrived while the page is open: the new alert / data waits for the idle gate.
-          if (d.kind === 'alert') { upd.alerts = true; scheduleApply(); refreshNotifBadge(); }
+          if (d.kind === 'alert') { upd.alerts = true; scheduleApply(); if ($('notifPanel') && !$('notifPanel').classList.contains('hidden')) renderNotifs(); else refreshNotifBadge(); }
           refreshData('push', true); // a push usually means new data
         } else if (d.kind === 'sub-changed') { refreshSetup(); refreshEnroll(); }
       });

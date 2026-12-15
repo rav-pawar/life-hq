@@ -41,7 +41,7 @@ for (const directive of [
 ]) if (!html.includes(directive)) problems.push(`index.html CSP missing: ${directive}`);
 if (!/<link[^>]+rel="manifest"[^>]+manifest\.webmanifest/i.test(html)) problems.push('index.html missing manifest link');
 if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)) problems.push('index.html has an inline <script> (CSP blocks it)');
-for (const bellId of ['bellBtn', 'bellBadge']) {
+for (const bellId of ['bellBtn', 'bellBadge', 'notifPanel', 'notifList', 'notifEmpty', 'notifClose', 'notifToAlerts']) {
   if (!html.includes(`id="${bellId}"`)) problems.push(`index.html missing #${bellId} (notifications bell)`);
 }
 for (const section of ['s-today', 's-money', 's-family', 's-charging', 's-home', 's-supplies', 's-alerts']) {
@@ -143,12 +143,16 @@ for (const token of ['CACHE', 'data.enc.json', "addEventListener('push'", "addEv
   }
 }
 
-// 🔔 scrolls to Alerts and marks read.
+// v35: 🔔 opens the Notifications list (marks read); "Go to Alerts" scrolls to Alerts.
 {
   const app = read('app.js');
   const fn = /async function goToAlerts\(\) \{([\s\S]*?)\n  \}/.exec(app);
   if (!fn) problems.push('app.js: goToAlerts missing');
-  else if (!fn[1].includes("$('s-alerts').scrollIntoView") || !fn[1].includes('markNotifsRead')) problems.push('app.js: goToAlerts should still scroll to Alerts and mark read');
+  else if (!fn[1].includes("$('s-alerts').scrollIntoView")) problems.push('app.js: goToAlerts should scroll to Alerts');
+  else if (/setGymView/.test(fn[1])) problems.push('app.js: goToAlerts must not call the removed setGymView');
+  const rn = /async function renderNotifs\(\) \{([\s\S]*?)\n  \}/.exec(app);
+  if (!rn || !rn[1].includes('markNotifsRead') || !rn[1].includes('unlocked')) problems.push('app.js: renderNotifs should mark read only when unlocked');
+  if (!app.includes("on('bellBtn', 'click', () => toggleNotifs())")) problems.push('app.js: 🔔 should open the Notifications list');
 }
 
 const badName = /^(data\.json|box-key.*|inbox-token.*|devices.*\.json|kdf\.json|notify-state\.json|vapid.*|subscriptions.*|.*\.pem|\.env(\..*)?)$/i;

@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "generatedAtIso": "2026-12-20T12:47:32.990Z",
+  "appVersion": "life-hq-v35",
+  "published": {
+    "present": true,
+    "envelopeVersion": 2,
+    "recipientCount": 3,
+    "ageSeconds": 0,
+    "sizeBytes": 317238
+  },
+  "googleTasks": {
+    "lastRunAt": "2026-12-20T12:44:58.000Z",
+    "ok": true,
+    "needsReconnect": false,
+    "lastSuccessAt": "2026-12-20T12:44:58.000Z"
+  },
+  "scheduler": {
+    "alive": true
+  },
+  "routines": {
+    "inboxSync": {
+      "lastRunAt": "2026-12-20T12:44:58.000Z",
+      "lastOkAt": "2026-12-20T12:44:58.000Z",
+      "ok": true,
+      "consecutiveFailures": 0
+    },
+    "schoolDropoff": {
+      "lastRunAt": "2026-12-18T03:43:21.000Z",
+      "lastOkAt": "2026-12-18T03:43:21.000Z",
+      "ok": true,
+      "consecutiveFailures": 0
+    },
+    "schoolPickup": {
+      "lastRunAt": "2026-12-18T06:53:45.000Z",
+      "lastOkAt": "2026-12-18T06:53:45.000Z",
+      "ok": true,
+      "consecutiveFailures": 0
+    },
+    "charging": {
+      "lastRunAt": "2026-12-19T16:01:35.000Z",
+      "lastOkAt": "2026-12-19T16:01:35.000Z",
+      "ok": true,
+      "consecutiveFailures": 0
+    },
+    "ensureScheduler": {
+      "lastRunAt": "2026-12-20T12:44:33.000Z",
+      "lastOkAt": "2026-12-20T12:44:33.000Z",
+      "ok": true,
+      "consecutiveFailures": 0
+    },
+    "status": {
+      "lastRunAt": "2026-10-21T14:05:52.000Z",
+      "lastOkAt": "2026-10-21T14:05:52.000Z",
+      "ok": true,
+      "consecutiveFailures": 0
+    },
+    "morning": {
+      "lastRunAt": "2026-12-20T01:34:17.747Z",
+      "lastOkAt": null,
+      "ok": true,
+      "consecutiveFailures": null
+    }
+  },
+  "inbox": {
+    "lastSyncAt": "2026-12-20T12:44:58.000Z",
+    "lastOkAt": "2026-12-20T12:44:58.000Z",
+    "ok": true,
+    "status": "empty",
+    "consecutiveFailures": 0,
+    "queueCount": 0,
+    "lastBatchCount": 0
+  },
+  "push": {
+    "subscriptionCount": 2,
+    "lastSendAt": "2026-12-19T16:01:35.000Z",
+    "lastSendOk": true,
+    "lastSendStatus": null,
+    "lastSendSent": null,
+    "lastSendFailed": null,
+    "lastSendExpired": null
+  },
+  "assetlinks": {
+    "present": true
+  }
+}

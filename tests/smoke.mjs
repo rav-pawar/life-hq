@@ -57,10 +57,13 @@ try {
   if (!sizes.includes('192x192') || !sizes.includes('512x512')) problems.push('manifest missing 192/512 icons');
 } catch (e) { problems.push('manifest is not valid JSON: ' + e.message); }
 
+if (!html.includes('id="pauseNotice"') || !/Life HQ sync is paused/i.test(html) || !/read-only/i.test(html)) problems.push('index.html: read-only paused notice missing');
 const config = read('config.js');
 for (const token of ['dataUrl', 'inboxRepo', 'inboxPublicKey', 'inboxKid']) {
   if (!config.includes(token)) problems.push(`config.js missing ${token}`);
 }
+if (!/syncPaused:\s*true/.test(config) || !/readOnly:\s*true/.test(config)) problems.push('config.js: syncPaused/readOnly flags must be true');
+if (!/const SYNC_PAUSED = cfg\.syncPaused === true/.test(read('app.js')) || !/if \(SYNC_PAUSED\) return;/.test(read('app.js'))) problems.push('app.js: paused sync guards missing');
 if (/\bprivateKey\b/.test(config) || /["']d["']\s*:/.test(config)) problems.push('config.js looks like it contains a private key');
 
 try {

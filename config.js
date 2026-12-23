@@ -1,6 +1,9 @@
 // Public configuration. The VAPID *public* key is safe to publish.
 // The matching private keys (VAPID, box inbox key) live only on the box, never in this repo.
 self.LIFE_HQ_CONFIG = {
+  // Read-only pause (2026-12-24): LifeHQ assistant box is retired. Keep true until a new box is running.
+  syncPaused: true,
+  readOnly: true,
   vapidPublicKey: 'BH24n_KSQPijOKSu8Mby0eM6C7cZ-uhIHZemzxfTJyJX8BjDLIPEM_68mo7nFHuyqQMoHqFPQ6gGJPcljhYBzAg',
   dataUrl: './data.enc.json',
   // Sync back: devices encrypt their changes to this box PUBLIC key (private half stays in the private repo) and post

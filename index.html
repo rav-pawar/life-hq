@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="app-version" content="life-hq-v35">
+  <meta name="app-version" content="life-hq-v36">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
   <meta name="referrer" content="no-referrer">
@@ -32,6 +32,10 @@
     </div>
   </header>
   <main>
+    <div id="pauseNotice" class="pause-notice" role="status">
+      <strong>⏸️ Life HQ sync is paused — this app is read-only.</strong>
+      <span>Your existing data remains readable. Automatic sync, inbox change submission, and new changes are disabled while the assistant box is offline.</span>
+    </div>
     <div id="banner" class="banner hidden" role="status"></div>
 
     <!-- Notifications: every push this device received (newest first); opening it marks them read. -->

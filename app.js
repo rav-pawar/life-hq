@@ -6,11 +6,13 @@
   // a missing element must never abort wire()/init() and leave the app stuck on the enrol screen.
   const on = (id, ev, fn, opt) => { const e = document.getElementById(id); if (e) e.addEventListener(ev, fn, opt); };
   const cfg = self.LIFE_HQ_CONFIG || {};
+  const SYNC_PAUSED = cfg.syncPaused === true; // 2026-12-24: LifeHQ box retired; app is read-only until a new box runs
+  const READ_ONLY = SYNC_PAUSED || cfg.readOnly === true;
   const L = self.LifeLogic;
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   let reg = null;
   // Version of this page's code; must equal CACHE in sw.js (bump both together). A different live sw.js = new code.
-  const APP_VERSION = 'life-hq-v35';
+  const APP_VERSION = 'life-hq-v36';
 
   // In-memory only. Plaintext data is never written to storage.
   const st = { env: null, device: null, data: null, overrides: {}, flashId: null, noData: false, lastSync: 0, offline: false, lastCheck: 0 };
@@ -218,8 +220,8 @@
     }
     st.overrides = all;
   }
-  async function setLocal(key, val) { await HQDB.setLocal(key, Object.assign({ at: Date.now() }, val)); await renderPreserving(); scheduleSync(); }
-  async function delLocal(key) { await HQDB.delLocal(key); await forgetSent(key); await renderPreserving(); }
+  async function setLocal(key, val) { if (READ_ONLY) { toast('Life HQ is read-only while sync is paused.'); return; } await HQDB.setLocal(key, Object.assign({ at: Date.now() }, val)); await renderPreserving(); scheduleSync(); }
+  async function delLocal(key) { if (READ_ONLY) { toast('Life HQ is read-only while sync is paused.'); return; } await HQDB.delLocal(key); await forgetSent(key); await renderPreserving(); }
 
   // [{ key, v, change }] for every pending tap (key = IndexedDB 'local' key, v.at = tap time).
   function pendingEntries() {
@@ -256,7 +258,7 @@
   // Per tap status: queued (not sent yet / changed since) -> sent -> applied (cleared). Copy/paste stays as fallback.
   const INBOX_API = 'https://api.github.com/repos/' + (cfg.inboxRepo || 'rav-pawar/life-hq-inbox');
   const sync = { timer: 0, busy: false, token: undefined, sent: {}, applied: { n: 0, at: 0 }, lastError: '', lastOk: 0, lastTry: 0, failures: 0 };
-  const syncReady = () => !!(cfg.inboxPublicKey && cfg.inboxPublicKey.x);
+  const syncReady = () => !SYNC_PAUSED && !!(cfg.inboxPublicKey && cfg.inboxPublicKey.x);
   async function loadSyncState() {
     sync.sent = (await HQDB.getMeta('syncSent').catch(() => null)) || {};
     const a = await HQDB.getMeta('syncApplied').catch(() => null); if (a) sync.applied = a;
@@ -289,7 +291,7 @@
   const autoToken = () => { const s = st.data && st.data.sync; return s && typeof s.inboxToken === 'string' && /^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(s.inboxToken) ? s.inboxToken : null; };
   // Called after every successful decrypt.
   async function provisionToken() {
-    if (!st.data || sync.autoOff) return;
+    if (SYNC_PAUSED || !st.data || sync.autoOff) return;
     const t = autoToken(), cur = await getToken();
     if (sync.source === 'manual' && cur) return;                       // manual token wins
     if (t && t !== cur) { await saveToken(t, 'auto'); sync.lastError = ''; scheduleSync(1000); }
@@ -315,6 +317,13 @@
     : s === 404 ? 'inbox repo not visible to this token (404): select rav-pawar/life-hq-inbox when creating it' : 'GitHub error ' + s;
 
   async function renderSyncState() {
+    if (SYNC_PAUSED) {
+      const state = $('syncState'); if (state) state.textContent = 'Life HQ sync is paused — this app is read-only. Changes are disabled and nothing is sent to the inbox.';
+      const setup = $('syncSetup'); if (setup) setup.classList.add('hidden');
+      const lead = $('syncLead'); if (lead) lead.textContent = 'Life HQ sync is paused (read-only). Automatic sync and inbox submission are disabled.';
+      for (const id of ['copySyncBtn', 'syncJson']) { const e = $(id); if (e) e.classList.add('hidden'); }
+      return;
+    }
     const token = await getToken();
     const queued = pendingEntries().filter(e => !(sync.sent[e.key] && sync.sent[e.key].at === e.v.at)).length;
     let t;
@@ -332,13 +341,14 @@
     $('testSyncBtn').disabled = !token || !syncReady();
   }
   function scheduleSync(delay) {
+    if (SYNC_PAUSED) return;
     clearTimeout(sync.timer);
     sync.timer = setTimeout(() => syncNow().catch(e => console.error('sync failed', e)), delay == null ? 5000 : delay); // debounce taps
   }
   // Sends the queued taps (or an empty test payload). Returns the issue number, or 0.
   async function syncNow(opts) {
     opts = opts || {};
-    if (sync.busy || !st.device || !syncReady()) return 0;
+    if (SYNC_PAUSED || sync.busy || !st.device || !syncReady()) return 0;
     const token = await getToken();
     if (!token || (!st.data && !opts.test)) return 0;
     const entries = opts.test ? [] : pendingEntries().filter(e => !(sync.sent[e.key] && sync.sent[e.key].at === e.v.at));
@@ -366,6 +376,7 @@
     }
   }
   function wireSync() {
+    if (SYNC_PAUSED) return;
     on('saveTokenBtn', 'click', async () => {
       const t = $('tokenInput').value.trim();
       if (!/^(github_pat_|ghp_|gho_)[A-Za-z0-9_]{20,}$/.test(t)) { $('syncStatus').textContent = 'That does not look like a GitHub token (it starts with github_pat_).'; return; }
@@ -1601,7 +1612,7 @@
       for (const p of parts) { try { p(); } catch (e) { console.error(e); banner('⚠️ Some data could not be shown: ' + e.message); } }
     }
     $('s-today').classList.toggle('hidden', !st.data);
-    for (const id of ['s-todos', 's-notes', 's-ideas', 's-wiki', 's-money', 's-family', 's-festivals', 's-charging', 's-home', 's-supplies', 's-sync']) $(id).classList.toggle('hidden', !st.data);
+    for (const id of ['s-todos', 's-notes', 's-ideas', 's-wiki', 's-money', 's-family', 's-festivals', 's-charging', 's-home', 's-supplies', 's-sync']) $(id).classList.toggle('hidden', !st.data || (id === 's-sync' && SYNC_PAUSED));
     await renderAlerts();
     updateSyncInfo();
   }

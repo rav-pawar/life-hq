@@ -28,6 +28,8 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
 textarea { width: 100%; background: #0c0e14; color: #cfe3ff; border: 1px solid #343a4f; border-radius: 10px;
   padding: 10px; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; resize: vertical; word-break: break-all; }
 .banner { background: #2a2410; border: 1px solid #6b5a1c; color: #ffe39a; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.pause-notice { display: flex; flex-direction: column; gap: 4px; background: #172338; border: 1px solid #3b5b8a; color: #dbeafe; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.pause-notice strong { color: #ffffff; }
 .section-head { display: flex; align-items: center; justify-content: space-between; margin: 18px 2px 8px; }
 .section-head h2 { margin: 0; }
 .pill { min-width: 26px; text-align: center; padding: 2px 8px; border-radius: 999px; font-size: .85rem; font-weight: 700; }

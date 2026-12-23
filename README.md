@@ -4,6 +4,8 @@ The installable Life HQ dashboard, served by GitHub Pages at:
 
 **https://rav-pawar.github.io/life-hq/**
 
+> **Paused 2026-12-24:** the assistant box is retired. The site remains online read-only with a paused notice; sync/inbox submission is disabled and `life-hq-inbox` is read-only. Set `syncPaused`/`readOnly` back to false in `config.js` only after a new box is running.
+
 The site is public, but all personal data is encrypted before it reaches this repo. The browser
 holds a per-device ECDH P-256 private key in IndexedDB and decrypts `data.enc.json` locally. There is
 no password. The private repo (`rav-pawar/life-hq-private`) holds the plaintext data, tools and
